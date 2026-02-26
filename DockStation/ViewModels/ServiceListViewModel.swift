@@ -1,0 +1,275 @@
+import Foundation
+import SwiftUI
+import Combine
+
+/// Main ViewModel — drives both MenuBar popover and Dashboard views
+///
+/// Responsibilities:
+/// - Periodic port scanning via PortScanner
+/// - CPU/RAM/uptime monitoring via ProcessMonitor
+/// - Diff detection (new ports, disappeared services)
+/// - Process control delegation (kill, restart)
+/// - Port range filtering (Settings-driven)
+@MainActor
+class ServiceListViewModel: ObservableObject {
+    // MARK: - Published State
+
+    @Published var services: [ServiceInfo] = []
+    @Published var isScanning = false
+    @Published var lastScanTime: Date?
+
+    /// Service pending stop confirmation
+    @Published var confirmingStop: ServiceInfo? = nil
+
+    /// Recently killed services available for restart
+    @Published var killedServices: [Int: ProcessController.CapturedCommand] = [:]
+    // Key = port number (PID changes after restart)
+
+    // MARK: - Settings (persisted via @AppStorage)
+
+    @AppStorage("portFilterEnabled") var portFilterEnabled = false
+    @AppStorage("portMin") var portMin = 3000
+    @AppStorage("portMax") var portMax = 9999
+    @AppStorage("scanInterval") var scanInterval: Double = 3.0
+    @AppStorage("notificationsEnabled") var notificationsEnabled = true
+
+    // MARK: - Private
+
+    private let scanner = PortScanner()
+    private let monitor = ProcessMonitor()
+    private let intelligence = ServiceIntelligence()
+    private var scanTask: Task<Void, Never>?
+    private var previousServices: [ServiceInfo] = []
+    private var hasCompletedInitialScan = false
+
+    // MARK: - Computed
+
+    var runningCount: Int {
+        services.count
+    }
+
+    var statusText: String {
+        switch runningCount {
+        case 0: return "No services running"
+        case 1: return "1 service running"
+        default: return "\(runningCount) services running"
+        }
+    }
+
+    /// v1.1: Services grouped by category for dashboard (SI-01)
+    var groupedServices: [ServiceCategory: [ServiceInfo]] {
+        Dictionary(grouping: services, by: \.category)
+    }
+
+    /// Computed port range from Settings values
+    private var activePortRange: ClosedRange<Int>? {
+        guard portFilterEnabled else { return nil }
+        let low = max(1, min(portMin, portMax))
+        let high = min(65535, max(portMin, portMax))
+        return low...high
+    }
+
+    // MARK: - Lifecycle
+
+    init() {
+        startScanning()
+    }
+
+    deinit {
+        scanTask?.cancel()
+    }
+
+    // MARK: - Scanning
+
+    func startScanning() {
+        scanTask?.cancel()
+        scanTask = Task {
+            while !Task.isCancelled {
+                await performScan()
+                try? await Task.sleep(for: .seconds(scanInterval))
+            }
+        }
+    }
+
+    /// Restart scanning with current interval (call after settings change)
+    func restartScanning() {
+        startScanning()
+    }
+
+    func stopScanning() {
+        scanTask?.cancel()
+        scanTask = nil
+    }
+
+    /// Force an immediate scan
+    func refreshNow() {
+        Task {
+            await performScan()
+        }
+    }
+
+    private func performScan() async {
+        isScanning = true
+
+        // Step 1: Scan ports
+        let scannedServices = await scanner.scan(portRange: activePortRange)
+
+        // Step 2: Enrich with CPU/RAM/uptime monitoring
+        let enrichedServices = await monitor.monitor(services: scannedServices)
+
+        // Step 3: Service Intelligence pipeline (v1.1)
+        // Filter system processes → categorize → resolve friendly names
+        let processedServices = await intelligence.process(services: enrichedServices)
+
+        // Step 4: Diff detection (on processed services)
+        let events = detectChanges(from: previousServices, to: processedServices)
+
+        // Step 5: Route events to notifications (if enabled + not initial scan)
+        if hasCompletedInitialScan && notificationsEnabled {
+            for event in events {
+                switch event {
+                case .newPort(let service):
+                    NotificationService.shared.notifyNewPort(service: service)
+                case .serviceGone(let service):
+                    NotificationService.shared.notifyServiceGone(service: service)
+                case .portConflict(let port, let oldPID, let newPID):
+                    NotificationService.shared.notifyPortConflict(port: port, oldPID: oldPID, newPID: newPID)
+                }
+            }
+        }
+
+        // Step 6: Update state
+        previousServices = services
+        services = processedServices
+        lastScanTime = Date()
+        isScanning = false
+        hasCompletedInitialScan = true
+    }
+
+    // MARK: - Diff Detection
+
+    private func detectChanges(from old: [ServiceInfo], to new: [ServiceInfo]) -> [ServiceEvent] {
+        var events: [ServiceEvent] = []
+
+        // New ports
+        for service in new {
+            if !old.contains(where: { $0.port == service.port }) {
+                events.append(.newPort(service))
+            }
+        }
+
+        // Disappeared services
+        for service in old {
+            if !new.contains(where: { $0.port == service.port }) {
+                events.append(.serviceGone(service))
+            }
+        }
+
+        // Port conflicts (same port, different PID)
+        for newService in new {
+            if let oldService = old.first(where: { $0.port == newService.port }),
+               oldService.pid != newService.pid {
+                events.append(.portConflict(
+                    port: newService.port,
+                    oldPID: oldService.pid,
+                    newPID: newService.pid
+                ))
+            }
+        }
+
+        return events
+    }
+
+    // MARK: - Actions
+
+    /// Request stop confirmation for a service
+    func requestStop(_ service: ServiceInfo) {
+        confirmingStop = service
+    }
+
+    /// Cancel stop confirmation
+    func cancelStop() {
+        withAnimation(DS.Motion.easeOut) {
+            confirmingStop = nil
+        }
+    }
+
+    /// Confirm and execute stop — captures command for restart first
+    func confirmStop(_ service: ServiceInfo) async {
+        confirmingStop = nil
+
+        // Step 1: Capture command BEFORE killing (for restart capability)
+        let captured = ProcessController.captureCommand(
+            pid: service.pid,
+            processName: service.processName,
+            port: service.port
+        )
+
+        // Step 2: Kill the process
+        let success = await ProcessController.kill(pid: service.pid)
+
+        if success {
+            // Store captured command for restart
+            if let captured = captured {
+                withAnimation(DS.Motion.easeOut) {
+                    killedServices[service.port] = captured
+                }
+            }
+
+            // Remove from list immediately (next scan will confirm)
+            withAnimation(DS.Motion.easeOut) {
+                services.removeAll { $0.pid == service.pid }
+            }
+        }
+
+        // Force refresh after action
+        await performScan()
+    }
+
+    /// Restart a previously killed service
+    func restartService(port: Int) {
+        guard let captured = killedServices[port] else { return }
+
+        let success = ProcessController.restart(captured: captured)
+        if success {
+            withAnimation(DS.Motion.easeOut) {
+                killedServices.removeValue(forKey: port)
+            }
+            // Trigger scan after brief delay to pick up restarted service
+            Task {
+                try? await Task.sleep(for: .seconds(1))
+                await performScan()
+            }
+        }
+    }
+
+    /// Clear a killed service entry (dismiss without restarting)
+    func dismissKilled(port: Int) {
+        withAnimation(DS.Motion.easeOut) {
+            killedServices.removeValue(forKey: port)
+        }
+    }
+
+    /// Open service in browser
+    func openInBrowser(_ service: ServiceInfo) {
+        ProcessController.openInBrowser(port: service.port)
+    }
+
+    // MARK: - v1.1 Service Registry Actions
+
+    /// Rename a service (saves to registry) (SR-02)
+    func renameService(port: Int, name: String) {
+        Task {
+            await ServiceRegistry.shared.saveName(port: port, name: name, source: "user")
+            await performScan()  // Refresh to pick up new name
+        }
+    }
+
+    /// Clear custom name (revert to auto-detected) (SR-02)
+    func clearCustomName(port: Int) {
+        Task {
+            await ServiceRegistry.shared.removeName(port: port)
+            await performScan()  // Refresh to pick up auto name
+        }
+    }
+}

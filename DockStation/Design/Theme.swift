@@ -1,0 +1,139 @@
+import SwiftUI
+
+// MARK: - Design Tokens
+// Derived from UI-FOUNDATION.md
+// Style: Warm Dock (Light) × Night Signal (Dark)
+
+enum DS {
+    // MARK: - Brand Colors (constant across modes)
+    enum Brand {
+        static let accent = Color("brand", bundle: nil)
+        static let coral = Color(red: 1.0, green: 0.42, blue: 0.29) // #FF6B4A
+    }
+
+    // MARK: - Semantic Colors (adaptive light/dark)
+    enum Colors {
+        static let background = Color("ds-bg", bundle: nil)
+        static let surface = Color("ds-surface", bundle: nil)
+        static let surfaceHover = Color("ds-surface-hover", bundle: nil)
+        static let border = Color("ds-border", bundle: nil)
+        static let textPrimary = Color("ds-text-primary", bundle: nil)
+        static let textSecondary = Color("ds-text-secondary", bundle: nil)
+        static let textTertiary = Color("ds-text-tertiary", bundle: nil)
+    }
+
+    // MARK: - Hardcoded Fallbacks (if Asset Catalog not set up)
+    enum Light {
+        static let bg = Color(red: 0.99, green: 0.99, blue: 0.98)           // #FDFCFA
+        static let surface = Color(red: 0.97, green: 0.96, blue: 0.95)      // #F7F5F2
+        static let surfaceHover = Color(red: 0.95, green: 0.94, blue: 0.93) // #F2EFEC
+        static let border = Color(red: 0.92, green: 0.91, blue: 0.89)       // #EBE8E4
+        static let textPrimary = Color(red: 0.17, green: 0.16, blue: 0.15)  // #2C2825
+        static let textSecondary = Color(red: 0.54, green: 0.52, blue: 0.49) // #8A847D
+        static let textTertiary = Color(red: 0.71, green: 0.69, blue: 0.66) // #B5AFA8
+    }
+
+    enum Dark {
+        static let bg = Color(red: 0.11, green: 0.11, blue: 0.12)           // #1C1C1E
+        static let surface = Color(red: 0.17, green: 0.17, blue: 0.18)      // #2C2C2E
+        static let surfaceHover = Color(red: 0.23, green: 0.23, blue: 0.24) // #3A3A3C
+        static let border = Color(red: 0.22, green: 0.22, blue: 0.23)       // #38383A
+        static let textPrimary = Color(red: 0.96, green: 0.96, blue: 0.97)  // #F5F5F7
+        static let textSecondary = Color(red: 0.60, green: 0.60, blue: 0.62) // #98989D
+        static let textTertiary = Color(red: 0.39, green: 0.39, blue: 0.40) // #636366
+    }
+
+    // MARK: - Spacing (8pt grid)
+    enum Spacing {
+        static let xs: CGFloat = 4
+        static let sm: CGFloat = 8
+        static let md: CGFloat = 12
+        static let lg: CGFloat = 16
+        static let xl: CGFloat = 24
+    }
+
+    // MARK: - Corner Radius
+    enum Radius {
+        static let sm: CGFloat = 8
+        static let md: CGFloat = 12
+        static let lg: CGFloat = 16
+    }
+
+    // MARK: - Typography
+    enum Font {
+        static let xs: CGFloat = 11
+        static let sm: CGFloat = 12
+        static let base: CGFloat = 13
+        static let lg: CGFloat = 15
+    }
+
+    // MARK: - Animation
+    enum Motion {
+        static let fast: Double = 0.15
+        static let normal: Double = 0.25
+        static let easeOut = Animation.easeOut(duration: fast)
+        static let smooth = Animation.easeOut(duration: normal)
+    }
+
+    // MARK: - Popover Dimensions
+    enum Layout {
+        static let popoverWidth: CGFloat = 320
+        static let popoverMaxHeight: CGFloat = 420
+        static let dashboardMinWidth: CGFloat = 600
+        static let dashboardMinHeight: CGFloat = 400
+    }
+
+    // MARK: - v1.1 Component Dimensions
+
+    /// Tab bar tokens (Dashboard tab bar)
+    enum Tab {
+        static let height: CGFloat = 40              // 8pt grid: 5 × 8
+        static let activeUnderlineHeight: CGFloat = 2 // Thin accent line
+        static let gap: CGFloat = 24                  // DS.Spacing.xl
+    }
+
+    /// Category header tokens (collapsible groups)
+    enum Category {
+        static let height: CGFloat = 32              // 8pt grid: 4 × 8
+        static let letterSpacing: CGFloat = 0.5      // ALL CAPS tracking
+        static let topMargin: CGFloat = 16           // DS.Spacing.lg
+        static let bottomMargin: CGFloat = 8         // DS.Spacing.sm
+    }
+
+    /// Inline rename field tokens
+    enum Rename {
+        static let fieldHeight: CGFloat = 28         // 4pt grid: 7 × 4
+        static let fieldMinWidth: CGFloat = 120      // Minimum editable area
+        static let buttonSize: CGFloat = 24          // 8pt grid: 3 × 8
+        static let buttonRadius: CGFloat = 6         // Slightly smaller than sm(8)
+    }
+
+    /// Service card tokens
+    enum Card {
+        static let runningHeight: CGFloat = 56       // 8pt grid: 7 × 8
+        static let stoppedOpacity: Double = 0.7      // De-emphasized feel
+        static let gap: CGFloat = 4                  // DS.Spacing.xs between cards
+    }
+}
+
+// MARK: - Adaptive Color Helper
+
+/// Returns the correct color for current color scheme without Asset Catalog
+struct AdaptiveColor {
+    let light: Color
+    let dark: Color
+
+    func resolve(for scheme: ColorScheme) -> Color {
+        scheme == .dark ? dark : light
+    }
+}
+
+extension AdaptiveColor {
+    static let background = AdaptiveColor(light: DS.Light.bg, dark: DS.Dark.bg)
+    static let surface = AdaptiveColor(light: DS.Light.surface, dark: DS.Dark.surface)
+    static let surfaceHover = AdaptiveColor(light: DS.Light.surfaceHover, dark: DS.Dark.surfaceHover)
+    static let border = AdaptiveColor(light: DS.Light.border, dark: DS.Dark.border)
+    static let textPrimary = AdaptiveColor(light: DS.Light.textPrimary, dark: DS.Dark.textPrimary)
+    static let textSecondary = AdaptiveColor(light: DS.Light.textSecondary, dark: DS.Dark.textSecondary)
+    static let textTertiary = AdaptiveColor(light: DS.Light.textTertiary, dark: DS.Dark.textTertiary)
+}

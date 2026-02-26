@@ -1,0 +1,120 @@
+import SwiftUI
+
+/// Settings panel — accessible via ⌘, or "Settings..." in MenuBar
+///
+/// Sections:
+/// 1. Port Range Filter — configure which ports to show
+/// 2. Scan Interval — how often to check for changes
+/// 3. Notifications — toggle notification delivery
+/// 4. About — app info
+struct SettingsView: View {
+    @AppStorage("portFilterEnabled") private var portFilterEnabled = false
+    @AppStorage("portMin") private var portMin = 3000
+    @AppStorage("portMax") private var portMax = 9999
+    @AppStorage("scanInterval") private var scanInterval: Double = 3.0
+    @AppStorage("notificationsEnabled") private var notificationsEnabled = true
+
+    var body: some View {
+        Form {
+            // MARK: - Port Range Filter
+            GroupBox(label: Label("Port Range", systemImage: "number")) {
+                VStack(alignment: .leading, spacing: DS.Spacing.md) {
+                    Toggle("Filter by port range", isOn: $portFilterEnabled)
+
+                    if portFilterEnabled {
+                        HStack(spacing: DS.Spacing.md) {
+                            VStack(alignment: .leading, spacing: DS.Spacing.xs) {
+                                Text("Min Port")
+                                    .font(.system(size: DS.Font.xs))
+                                    .foregroundColor(.secondary)
+                                TextField("3000", value: $portMin, format: .number)
+                                    .textFieldStyle(.roundedBorder)
+                                    .frame(width: 80)
+                            }
+
+                            VStack(alignment: .leading, spacing: DS.Spacing.xs) {
+                                Text("Max Port")
+                                    .font(.system(size: DS.Font.xs))
+                                    .foregroundColor(.secondary)
+                                TextField("9999", value: $portMax, format: .number)
+                                    .textFieldStyle(.roundedBorder)
+                                    .frame(width: 80)
+                            }
+                        }
+
+                        // Preset buttons
+                        HStack(spacing: DS.Spacing.sm) {
+                            presetButton("Dev Ports", min: 3000, max: 9999)
+                            presetButton("All Ports", min: 1, max: 65535)
+                            presetButton("High Ports", min: 1024, max: 65535)
+                        }
+                    }
+                }
+                .padding(DS.Spacing.sm)
+            }
+
+            // MARK: - Scan Interval
+            GroupBox(label: Label("Scan Interval", systemImage: "timer")) {
+                VStack(alignment: .leading, spacing: DS.Spacing.md) {
+                    Picker("Check for changes every", selection: $scanInterval) {
+                        Text("1 second").tag(1.0)
+                        Text("3 seconds").tag(3.0)
+                        Text("5 seconds").tag(5.0)
+                        Text("10 seconds").tag(10.0)
+                    }
+                    .pickerStyle(.segmented)
+
+                    Text("Lower intervals use more CPU. 3 seconds is recommended.")
+                        .font(.system(size: DS.Font.xs))
+                        .foregroundColor(.secondary)
+                }
+                .padding(DS.Spacing.sm)
+            }
+
+            // MARK: - Notifications
+            GroupBox(label: Label("Notifications", systemImage: "bell")) {
+                VStack(alignment: .leading, spacing: DS.Spacing.sm) {
+                    Toggle("Enable notifications", isOn: $notificationsEnabled)
+
+                    Text("Get notified when services start, stop, or conflict.")
+                        .font(.system(size: DS.Font.xs))
+                        .foregroundColor(.secondary)
+                }
+                .padding(DS.Spacing.sm)
+            }
+
+            // MARK: - About
+            GroupBox(label: Label("About", systemImage: "info.circle")) {
+                VStack(alignment: .leading, spacing: DS.Spacing.sm) {
+                    HStack {
+                        Text("Dock Station")
+                            .font(.system(size: DS.Font.base, weight: .semibold))
+                        Spacer()
+                        Text("v1.0")
+                            .font(.system(size: DS.Font.sm))
+                            .foregroundColor(.secondary)
+                    }
+
+                    Text("Monitor and control your local dev services from the menu bar.")
+                        .font(.system(size: DS.Font.xs))
+                        .foregroundColor(.secondary)
+                }
+                .padding(DS.Spacing.sm)
+            }
+        }
+        .formStyle(.grouped)
+        .frame(width: 420, height: 480)
+    }
+
+    // MARK: - Helpers
+
+    private func presetButton(_ title: String, min: Int, max: Int) -> some View {
+        Button(title) {
+            portMin = min
+            portMax = max
+        }
+        .buttonStyle(.bordered)
+        .controlSize(.small)
+        .tint(portMin == min && portMax == max ? DS.Brand.coral : nil)
+    }
+}
