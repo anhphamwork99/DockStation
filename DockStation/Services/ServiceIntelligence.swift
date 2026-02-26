@@ -231,23 +231,40 @@ actor ServiceIntelligence {
     }
 
     /// Clean Docker container names for display
-    /// "ghost-ghost-1" → "Ghost"
-    /// "my-app-web-1" → "Web"
+    /// "ghost-dev" → "Ghost Dev"               (simple: keep full name)
+    /// "ghost-ghost-1" → "Ghost"               (deduplicate: project=service)
+    /// "myapp-web-1" → "Web"                   (compose: strip project prefix + replica)
+    /// "redis" → "Redis"                       (single word: capitalize)
+    /// "myapp_gateway_1" → "Gateway"           (underscore compose format)
     private func cleanDockerName(_ raw: String) -> String {
-        var parts = raw.components(separatedBy: "-")
+        // Normalize: replace underscores with hyphens
+        let normalized = raw.replacingOccurrences(of: "_", with: "-")
+        var parts = normalized.components(separatedBy: "-")
 
-        // Remove trailing number (Docker Compose replica number)
-        if let last = parts.last, Int(last) != nil {
+        // Remove trailing replica number (Docker Compose: -1, -2, etc.)
+        if parts.count > 1, let last = parts.last, Int(last) != nil {
             parts.removeLast()
         }
 
-        // Remove project name prefix (first part often = directory name)
-        if parts.count > 1 {
-            parts.removeFirst()
+        // Single word → just capitalize
+        if parts.count == 1 {
+            return humanize(parts[0])
         }
 
-        let name = parts.joined(separator: " ")
-        return name.prefix(1).uppercased() + name.dropFirst()
+        // Deduplicate: "ghost-ghost" → "ghost"
+        if parts.count == 2 && parts[0].lowercased() == parts[1].lowercased() {
+            return humanize(parts[0])
+        }
+
+        // Compose pattern (≥2 parts): project-service → show "Service"
+        // But if only 2 parts and they're different, show both: "Ghost Dev"
+        if parts.count == 2 {
+            return humanize(parts.joined(separator: " "))
+        }
+
+        // 3+ parts: strip first (project name), keep rest
+        parts.removeFirst()
+        return humanize(parts.joined(separator: " "))
     }
 
     /// Dynamic Docker CLI resolution (AGENTS.md lesson 3.1)

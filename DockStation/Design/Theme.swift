@@ -137,3 +137,50 @@ extension AdaptiveColor {
     static let textSecondary = AdaptiveColor(light: DS.Light.textSecondary, dark: DS.Dark.textSecondary)
     static let textTertiary = AdaptiveColor(light: DS.Light.textTertiary, dark: DS.Dark.textTertiary)
 }
+
+// MARK: - Reusable Icon Button (macOS toolbar style)
+
+/// Icon-only button with hover background. For use in toolbars/headers.
+struct IconButton: View {
+    let systemName: String
+    var help: String = ""
+    let action: () -> Void
+    @Environment(\.colorScheme) var colorScheme
+    @State private var isHovering = false
+
+    var body: some View {
+        Button(action: action) {
+            IconButtonLabel(systemName: systemName, isHovering: isHovering)
+        }
+        .buttonStyle(.plain)
+        .onHover { isHovering = $0 }
+        .help(help)
+    }
+}
+
+/// Shared icon label (used by IconButton and SettingsLink)
+struct IconButtonLabel: View {
+    let systemName: String
+    var isHovering: Bool = false
+    @Environment(\.colorScheme) var colorScheme
+    @State private var internalHover = false
+
+    private var hovering: Bool { isHovering || internalHover }
+
+    var body: some View {
+        Image(systemName: systemName)
+            .font(.system(size: 13, weight: .medium))
+            .foregroundColor(hovering
+                ? AdaptiveColor.textPrimary.resolve(for: colorScheme)
+                : AdaptiveColor.textSecondary.resolve(for: colorScheme))
+            .frame(width: 30, height: 30)
+            .background(
+                RoundedRectangle(cornerRadius: DS.Radius.sm)
+                    .fill(hovering
+                        ? AdaptiveColor.surfaceHover.resolve(for: colorScheme)
+                        : .clear)
+            )
+            .contentShape(Rectangle())
+            .onHover { internalHover = $0 }
+    }
+}

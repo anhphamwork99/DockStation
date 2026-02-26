@@ -233,7 +233,7 @@ class ServiceListViewModel: ObservableObject {
         let success = ProcessController.restart(captured: captured)
         if success {
             withAnimation(DS.Motion.easeOut) {
-                killedServices.removeValue(forKey: port)
+                killedServices[port] = nil
             }
             // Trigger scan after brief delay to pick up restarted service
             Task {
@@ -246,7 +246,7 @@ class ServiceListViewModel: ObservableObject {
     /// Clear a killed service entry (dismiss without restarting)
     func dismissKilled(port: Int) {
         withAnimation(DS.Motion.easeOut) {
-            killedServices.removeValue(forKey: port)
+            killedServices[port] = nil
         }
     }
 
@@ -273,3 +273,4 @@ class ServiceListViewModel: ObservableObject {
         }
     }
 }
+

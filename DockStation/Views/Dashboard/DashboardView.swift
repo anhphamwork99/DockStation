@@ -55,30 +55,22 @@ struct DashboardView: View {
 
             Spacer()
 
-            // Refresh button
-            Button(action: { viewModel.refreshNow() }) {
-                Image(systemName: "arrow.clockwise")
-                    .font(.system(size: 14, weight: .medium))
-                    .foregroundColor(AdaptiveColor.textSecondary.resolve(for: colorScheme))
-                    .rotationEffect(.degrees(viewModel.isScanning ? 360 : 0))
-                    .animation(
-                        viewModel.isScanning
-                            ? .linear(duration: 0.8).repeatForever(autoreverses: false)
-                            : .default,
-                        value: viewModel.isScanning
-                    )
-            }
-            .buttonStyle(.plain)
-            .help("Refresh now")
+            HStack(spacing: DS.Spacing.xs) {
+                // Refresh button
+                IconButton(
+                    systemName: "arrow.clockwise",
+                    help: "Refresh now"
+                ) {
+                    viewModel.refreshNow()
+                }
 
-            // Settings button (use SettingsLink to open Settings scene)
-            SettingsLink {
-                Image(systemName: "gearshape")
-                    .font(.system(size: 14, weight: .medium))
-                    .foregroundColor(AdaptiveColor.textSecondary.resolve(for: colorScheme))
+                // Settings button
+                SettingsLink {
+                    IconButtonLabel(systemName: "gearshape")
+                }
+                .buttonStyle(.plain)
+                .help("Settings")
             }
-            .buttonStyle(.plain)
-            .help("Settings")
         }
         .padding(.horizontal, DS.Spacing.xl)
         .padding(.vertical, DS.Spacing.lg)
