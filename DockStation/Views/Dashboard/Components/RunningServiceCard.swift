@@ -2,8 +2,13 @@ import SwiftUI
 
 /// v1.1 Running service card (Component Spec §3)
 ///
-/// 2-line card: friendly name + project path
-/// Click card → open in browser. ⋯ menu for secondary actions.
+/// Clean 2-line card with clear info/action separation:
+/// Line 1:  [●] Name                    :port [⋯]
+/// Line 2:      ~/path/to/project     CPU 5% · 120MB · 4h 26m
+///
+/// Click card body → open in browser
+/// Click name → rename
+/// ⋯ → secondary actions
 struct RunningServiceCard: View {
     let service: ServiceInfo
     @ObservedObject var viewModel: ServiceListViewModel
@@ -24,60 +29,46 @@ struct RunningServiceCard: View {
     // MARK: - Normal Card
 
     private var normalCard: some View {
-        HStack(alignment: .top, spacing: DS.Spacing.sm) {
-            // Status dot (vertically centered with line 1)
+        HStack(spacing: DS.Spacing.sm) {
+            // Status dot
             StatusDot(isRunning: true)
-                .padding(.top, 3)
+                .padding(.top, 2)
 
-            // Info columns
-            VStack(alignment: .leading, spacing: DS.Card.gap) {
-                // Line 1: Name | port · uptime | ⋯
-                HStack(spacing: DS.Spacing.sm) {
-                    // Friendly name (clickable for rename)
-                    Button(action: {
-                        withAnimation(DS.Motion.easeOut) {
-                            isEditing = true
+            // Content area
+            VStack(alignment: .leading, spacing: 6) {
+                // LINE 1: Name ←→ :port [⋯]
+                HStack(spacing: 0) {
+                    // Name (click to rename)
+                    Text(service.friendlyName)
+                        .font(.system(size: DS.Font.base, weight: .medium))
+                        .foregroundColor(AdaptiveColor.textPrimary.resolve(for: colorScheme))
+                        .lineLimit(1)
+                        .onTapGesture {
+                            withAnimation(DS.Motion.easeOut) { isEditing = true }
                         }
-                    }) {
-                        HStack(spacing: DS.Spacing.xs) {
-                            Text(service.friendlyName)
-                                .font(.system(size: DS.Font.base, weight: .medium))
-                                .foregroundColor(AdaptiveColor.textPrimary.resolve(for: colorScheme))
-                                .lineLimit(1)
 
-                            if service.isCustomName {
-                                Image(systemName: "pencil")
-                                    .font(.system(size: 9))
-                                    .foregroundColor(AdaptiveColor.textTertiary.resolve(for: colorScheme))
-                            }
-                        }
-                    }
-                    .buttonStyle(.plain)
-                    .onHover { h in
-                        if h { NSCursor.iBeam.push() } else { NSCursor.pop() }
-                    }
-
-                    Spacer()
-
-                    // Port (coral)
-                    Text(service.portDisplay)
-                        .font(.system(size: DS.Font.sm).monospacedDigit())
-                        .foregroundColor(DS.Brand.coral)
-
-                    // Uptime
-                    if let uptime = service.uptimeDisplay {
-                        Text(uptime)
-                            .font(.system(size: DS.Font.xs).monospacedDigit())
+                    if service.isCustomName {
+                        Image(systemName: "pencil")
+                            .font(.system(size: 8))
                             .foregroundColor(AdaptiveColor.textTertiary.resolve(for: colorScheme))
+                            .padding(.leading, 4)
                     }
 
-                    // ⋯ more menu
+                    Spacer(minLength: DS.Spacing.lg)
+
+                    // Port badge (coral, prominent)
+                    Text(service.portDisplay)
+                        .font(.system(size: DS.Font.sm, weight: .medium).monospacedDigit())
+                        .foregroundColor(DS.Brand.coral)
+                        .padding(.trailing, DS.Spacing.sm)
+
+                    // ⋯ menu
                     moreMenu
-                        .opacity(isHovering ? 1 : 0.3)
+                        .opacity(isHovering ? 1 : 0.4)
                         .animation(DS.Motion.easeOut, value: isHovering)
                 }
 
-                // Line 2: Path · CPU · RAM
+                // LINE 2: Path ←→ metrics
                 HStack(spacing: DS.Spacing.sm) {
                     Text(service.projectPath ?? service.command)
                         .font(.system(size: DS.Font.xs))
@@ -85,17 +76,19 @@ struct RunningServiceCard: View {
                         .lineLimit(1)
                         .truncationMode(.middle)
 
-                    Spacer()
+                    Spacer(minLength: DS.Spacing.sm)
 
-                    if let cpu = service.cpuUsage {
-                        Text("CPU \(Int(cpu))%")
-                            .font(.system(size: DS.Font.xs).monospacedDigit())
-                            .foregroundColor(AdaptiveColor.textTertiary.resolve(for: colorScheme))
-                    }
-                    if let mem = service.memoryMB {
-                        Text("\(Int(mem))MB")
-                            .font(.system(size: DS.Font.xs).monospacedDigit())
-                            .foregroundColor(AdaptiveColor.textTertiary.resolve(for: colorScheme))
+                    // Metrics cluster (gray, separated by ·)
+                    HStack(spacing: 6) {
+                        if let cpu = service.cpuUsage {
+                            metricsText("CPU \(Int(cpu))%")
+                        }
+                        if let mem = service.memoryMB {
+                            metricsText("\(Int(mem))MB")
+                        }
+                        if let uptime = service.uptimeDisplay {
+                            metricsText(uptime)
+                        }
                     }
                 }
             }
@@ -113,12 +106,9 @@ struct RunningServiceCard: View {
             viewModel.openInBrowser(service)
         }
         .onHover { hovering in
-            withAnimation(DS.Motion.easeOut) {
-                isHovering = hovering
-            }
+            withAnimation(DS.Motion.easeOut) { isHovering = hovering }
             if hovering { NSCursor.pointingHand.push() } else { NSCursor.pop() }
         }
-        // Stop confirmation dialog
         .alert("Stop \(service.friendlyName)?", isPresented: $showStopAlert) {
             Button("Cancel", role: .cancel) { }
             Button("Stop", role: .destructive) {
@@ -129,12 +119,20 @@ struct RunningServiceCard: View {
         }
     }
 
-    // MARK: - Editing Card (Inline Rename)
+    // MARK: - Metrics Helper
+
+    private func metricsText(_ text: String) -> some View {
+        Text(text)
+            .font(.system(size: DS.Font.xs).monospacedDigit())
+            .foregroundColor(AdaptiveColor.textTertiary.resolve(for: colorScheme))
+    }
+
+    // MARK: - Editing Card
 
     private var editingCard: some View {
-        HStack(alignment: .top, spacing: DS.Spacing.sm) {
+        HStack(spacing: DS.Spacing.sm) {
             StatusDot(isRunning: true)
-                .padding(.top, 3)
+                .padding(.top, 2)
 
             InlineRenameField(
                 currentName: service.friendlyName,
@@ -144,14 +142,10 @@ struct RunningServiceCard: View {
                     } else {
                         viewModel.renameService(port: service.port, name: newName)
                     }
-                    withAnimation(DS.Motion.easeOut) {
-                        isEditing = false
-                    }
+                    withAnimation(DS.Motion.easeOut) { isEditing = false }
                 },
                 onCancel: {
-                    withAnimation(DS.Motion.easeOut) {
-                        isEditing = false
-                    }
+                    withAnimation(DS.Motion.easeOut) { isEditing = false }
                 }
             )
 
@@ -183,9 +177,7 @@ struct RunningServiceCard: View {
             Divider()
 
             Button(action: {
-                withAnimation(DS.Motion.easeOut) {
-                    isEditing = true
-                }
+                withAnimation(DS.Motion.easeOut) { isEditing = true }
             }) {
                 Label("Rename", systemImage: "pencil")
             }
@@ -205,11 +197,15 @@ struct RunningServiceCard: View {
             Image(systemName: "ellipsis")
                 .font(.system(size: 12, weight: .medium))
                 .foregroundColor(AdaptiveColor.textTertiary.resolve(for: colorScheme))
-                .frame(width: 28, height: 28)
+                .frame(width: 24, height: 24)
                 .contentShape(Rectangle())
         }
         .menuStyle(.borderlessButton)
         .menuIndicator(.hidden)
         .fixedSize()
+        .onHover { hovering in
+            // Override card cursor for menu area
+            if hovering { NSCursor.arrow.push() } else { NSCursor.pop() }
+        }
     }
 }

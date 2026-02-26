@@ -75,6 +75,107 @@ enum ProcessController {
         return isGone
     }
 
+    // MARK: - Docker Stop
+
+    /// Stop a Docker container by port (CRITICAL: do NOT kill Docker daemon PID!)
+    /// Uses `docker stop <container>` instead of SIGTERM to the proxy process.
+    @discardableResult
+    static func stopDockerContainer(port: Int) async -> Bool {
+        guard let dockerCLI = resolveDockerCLI() else {
+            print("[ProcessController] Docker CLI not found, cannot stop container on port \(port)")
+            return false
+        }
+
+        // Step 1: Find container name via docker ps --filter publish=PORT
+        guard let containerName = getDockerContainerName(port: port, dockerCLI: dockerCLI) else {
+            print("[ProcessController] No Docker container found for port \(port)")
+            return false
+        }
+
+        // Step 2: docker stop <container>
+        let process = Process()
+        let pipe = Pipe()
+        process.executableURL = dockerCLI
+        process.arguments = ["stop", containerName]
+        process.standardOutput = pipe
+        process.standardError = pipe
+
+        do {
+            try process.run()
+            process.waitUntilExit()
+
+            let success = process.terminationStatus == 0
+            if success {
+                print("[ProcessController] Docker container '\(containerName)' stopped (port \(port))")
+            } else {
+                let data = pipe.fileHandleForReading.readDataToEndOfFile()
+                let err = String(data: data, encoding: .utf8) ?? "unknown error"
+                print("[ProcessController] docker stop failed: \(err)")
+            }
+            return success
+        } catch {
+            print("[ProcessController] docker stop error: \(error)")
+            return false
+        }
+    }
+
+    /// Get Docker container name for a port
+    private static func getDockerContainerName(port: Int, dockerCLI: URL) -> String? {
+        let process = Process()
+        let pipe = Pipe()
+        process.executableURL = dockerCLI
+        process.arguments = ["ps", "--filter", "publish=\(port)", "--format", "{{.Names}}"]
+        process.standardOutput = pipe
+        process.standardError = FileHandle.nullDevice
+
+        do {
+            try process.run()
+            process.waitUntilExit()
+            let data = pipe.fileHandleForReading.readDataToEndOfFile()
+            let name = String(data: data, encoding: .utf8)?
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            return (name?.isEmpty == true) ? nil : name
+        } catch {
+            return nil
+        }
+    }
+
+    /// Dynamic Docker CLI resolution
+    static func resolveDockerCLI() -> URL? {
+        // 1. Try `which docker`
+        let which = Process()
+        let pipe = Pipe()
+        which.executableURL = URL(fileURLWithPath: "/usr/bin/which")
+        which.arguments = ["docker"]
+        which.standardOutput = pipe
+        which.standardError = FileHandle.nullDevice
+
+        do {
+            try which.run()
+            which.waitUntilExit()
+            if which.terminationStatus == 0 {
+                let data = pipe.fileHandleForReading.readDataToEndOfFile()
+                if let path = String(data: data, encoding: .utf8)?
+                    .trimmingCharacters(in: .whitespacesAndNewlines),
+                   !path.isEmpty {
+                    return URL(fileURLWithPath: path)
+                }
+            }
+        } catch {}
+
+        // 2. Known paths fallback
+        for path in [
+            "/usr/local/bin/docker",
+            "/opt/homebrew/bin/docker",
+            "/Applications/Docker.app/Contents/Resources/bin/docker"
+        ] {
+            if FileManager.default.fileExists(atPath: path) {
+                return URL(fileURLWithPath: path)
+            }
+        }
+        return nil
+    }
+
     // MARK: - Restart
 
     /// Restarts a previously captured command

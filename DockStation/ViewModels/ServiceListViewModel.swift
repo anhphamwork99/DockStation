@@ -194,31 +194,36 @@ class ServiceListViewModel: ObservableObject {
         }
     }
 
-    /// Confirm and execute stop — captures command for restart first
+    /// Confirm and execute stop — Docker-aware routing
     func confirmStop(_ service: ServiceInfo) async {
         confirmingStop = nil
 
-        // Step 1: Capture command BEFORE killing (for restart capability)
-        let captured = ProcessController.captureCommand(
-            pid: service.pid,
-            processName: service.processName,
-            port: service.port
-        )
+        var success = false
 
-        // Step 2: Kill the process
-        let success = await ProcessController.kill(pid: service.pid)
+        if service.category == .docker {
+            // Docker: use `docker stop <container>` (NEVER kill Docker daemon PID!)
+            success = await ProcessController.stopDockerContainer(port: service.port)
+        } else {
+            // Non-Docker: capture command for restart, then kill PID
+            let captured = ProcessController.captureCommand(
+                pid: service.pid,
+                processName: service.processName,
+                port: service.port
+            )
 
-        if success {
-            // Store captured command for restart
-            if let captured = captured {
+            success = await ProcessController.kill(pid: service.pid)
+
+            if success, let captured = captured {
                 withAnimation(DS.Motion.easeOut) {
                     killedServices[service.port] = captured
                 }
             }
+        }
 
+        if success {
             // Remove from list immediately (next scan will confirm)
             withAnimation(DS.Motion.easeOut) {
-                services.removeAll { $0.pid == service.pid }
+                services.removeAll { $0.port == service.port }
             }
         }
 
