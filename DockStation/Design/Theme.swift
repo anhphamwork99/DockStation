@@ -187,3 +187,68 @@ struct IconButtonLabel: View {
             .onHover { internalHover = $0 }
     }
 }
+
+/// Refresh button with scanning animation + completion feedback
+struct RefreshButton: View {
+    let isScanning: Bool
+    let action: () -> Void
+    @Environment(\.colorScheme) var colorScheme
+
+    @State private var isHovering = false
+    @State private var showCheck = false
+    @State private var wasScanning = false
+
+    var body: some View {
+        Button(action: action) {
+            ZStack {
+                // Spinning arrow (visible when NOT showing check)
+                Image(systemName: "arrow.clockwise")
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundColor(isScanning
+                        ? DS.Brand.coral
+                        : (isHovering
+                            ? AdaptiveColor.textPrimary.resolve(for: colorScheme)
+                            : AdaptiveColor.textSecondary.resolve(for: colorScheme)))
+                    .rotationEffect(.degrees(isScanning ? 360 : 0))
+                    .animation(
+                        isScanning
+                            ? .linear(duration: 0.8).repeatForever(autoreverses: false)
+                            : .default,
+                        value: isScanning
+                    )
+                    .opacity(showCheck ? 0 : 1)
+
+                // Checkmark flash (brief success indicator)
+                Image(systemName: "checkmark")
+                    .font(.system(size: 12, weight: .bold))
+                    .foregroundColor(.green)
+                    .opacity(showCheck ? 1 : 0)
+                    .scaleEffect(showCheck ? 1 : 0.5)
+            }
+            .frame(width: 30, height: 30)
+            .background(
+                RoundedRectangle(cornerRadius: DS.Radius.sm)
+                    .fill(isHovering
+                        ? AdaptiveColor.surfaceHover.resolve(for: colorScheme)
+                        : .clear)
+            )
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { h in
+            isHovering = h
+            if h { NSCursor.pointingHand.push() } else { NSCursor.pop() }
+        }
+        .help("Refresh now")
+        .onChange(of: isScanning) { _, newValue in
+            if !newValue && wasScanning {
+                // Scan just completed → flash checkmark
+                withAnimation(.easeOut(duration: 0.2)) { showCheck = true }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
+                    withAnimation(.easeIn(duration: 0.2)) { showCheck = false }
+                }
+            }
+            wasScanning = newValue
+        }
+    }
+}

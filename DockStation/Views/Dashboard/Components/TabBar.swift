@@ -80,6 +80,8 @@ struct DashboardTabBar: View {
                         .frame(height: DS.Tab.activeUnderlineHeight)
                 }
             }
+            .contentShape(Rectangle()) // ← Makes entire tab area clickable
+            .padding(.horizontal, DS.Spacing.sm)
         }
         .buttonStyle(.plain)
         .onHover { hovering in

@@ -56,11 +56,8 @@ struct DashboardView: View {
             Spacer()
 
             HStack(spacing: DS.Spacing.xs) {
-                // Refresh button
-                IconButton(
-                    systemName: "arrow.clockwise",
-                    help: "Refresh now"
-                ) {
+                // Refresh button with scanning feedback
+                RefreshButton(isScanning: viewModel.isScanning) {
                     viewModel.refreshNow()
                 }
 
@@ -69,6 +66,9 @@ struct DashboardView: View {
                     IconButtonLabel(systemName: "gearshape")
                 }
                 .buttonStyle(.plain)
+                .onHover { h in
+                    if h { NSCursor.pointingHand.push() } else { NSCursor.pop() }
+                }
                 .help("Settings")
             }
         }

@@ -198,29 +198,31 @@ class ServiceListViewModel: ObservableObject {
     func confirmStop(_ service: ServiceInfo) async {
         confirmingStop = nil
 
+        // Capture command BEFORE stopping (for stopped card display)
+        let captured = ProcessController.captureCommand(
+            pid: service.pid,
+            processName: service.processName,
+            port: service.port
+        )
+
         var success = false
 
         if service.category == .docker {
             // Docker: use `docker stop <container>` (NEVER kill Docker daemon PID!)
             success = await ProcessController.stopDockerContainer(port: service.port)
         } else {
-            // Non-Docker: capture command for restart, then kill PID
-            let captured = ProcessController.captureCommand(
-                pid: service.pid,
-                processName: service.processName,
-                port: service.port
-            )
-
+            // Non-Docker: kill PID
             success = await ProcessController.kill(pid: service.pid)
+        }
 
-            if success, let captured = captured {
+        if success {
+            // Store captured command for Stopped tab
+            if let captured = captured {
                 withAnimation(DS.Motion.easeOut) {
                     killedServices[service.port] = captured
                 }
             }
-        }
 
-        if success {
             // Remove from list immediately (next scan will confirm)
             withAnimation(DS.Motion.easeOut) {
                 services.removeAll { $0.port == service.port }
