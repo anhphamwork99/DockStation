@@ -2,98 +2,71 @@ import SwiftUI
 
 /// v1.1 Stopped service card (Component Spec §5)
 ///
-/// 3-line card with de-emphasized styling and restart/dismiss actions.
-/// Replaces v1.0 DashboardKilledCard.
+/// 2-line card with action buttons.
+/// "Open in Terminal" opens Terminal.app at the working directory
+/// so user can restart manually.
 struct StoppedServiceCard: View {
     let captured: ProcessController.CapturedCommand
     @ObservedObject var viewModel: ServiceListViewModel
     @Environment(\.colorScheme) var colorScheme
 
     @State private var isHovering = false
-    @State private var restartHovering = false
-    @State private var dismissHovering = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: DS.Card.gap) {
-            // Line 1: Name + port
-            HStack(spacing: DS.Spacing.sm) {
-                // Gray dot (stopped)
-                StatusDot(isRunning: false)
+        HStack(spacing: DS.Spacing.sm) {
+            // Gray dot (stopped)
+            StatusDot(isRunning: false)
+                .padding(.top, 2)
 
-                // Friendly name (de-emphasized)
-                Text(friendlyName)
-                    .font(.system(size: DS.Font.base))
-                    .foregroundColor(AdaptiveColor.textSecondary.resolve(for: colorScheme))
-                    .lineLimit(1)
+            VStack(alignment: .leading, spacing: 6) {
+                // Line 1: Name ←→ port · actions
+                HStack(spacing: 0) {
+                    Text(friendlyName)
+                        .font(.system(size: DS.Font.base))
+                        .foregroundColor(AdaptiveColor.textSecondary.resolve(for: colorScheme))
+                        .lineLimit(1)
 
-                Spacer()
+                    Spacer(minLength: DS.Spacing.lg)
 
-                // Port (gray, not coral — not clickable)
-                Text(":\(captured.port)")
-                    .font(.system(size: DS.Font.sm).monospacedDigit())
-                    .foregroundColor(AdaptiveColor.textTertiary.resolve(for: colorScheme))
-            }
+                    Text(":\(captured.port)")
+                        .font(.system(size: DS.Font.sm).monospacedDigit())
+                        .foregroundColor(AdaptiveColor.textTertiary.resolve(for: colorScheme))
+                        .padding(.trailing, DS.Spacing.sm)
 
-            // Line 2: Last command
-            HStack {
-                Text("Last: \(captured.command)")
+                    // Open in Terminal (replaces unreliable Restart)
+                    if captured.workingDir != nil {
+                        actionButton(
+                            label: "Open in Terminal",
+                            icon: "terminal",
+                            color: DS.Brand.coral
+                        ) {
+                            openInTerminal()
+                        }
+                        .padding(.trailing, DS.Spacing.xs)
+                    }
+
+                    // Dismiss
+                    actionButton(
+                        label: "Dismiss",
+                        icon: "xmark",
+                        color: AdaptiveColor.textTertiary.resolve(for: colorScheme)
+                    ) {
+                        withAnimation(DS.Motion.smooth) {
+                            viewModel.dismissKilled(port: captured.port)
+                        }
+                    }
+                }
+
+                // Line 2: Last command
+                Text(captured.command)
                     .font(.system(size: DS.Font.xs))
                     .foregroundColor(AdaptiveColor.textTertiary.resolve(for: colorScheme))
                     .lineLimit(1)
                     .truncationMode(.middle)
-                    .padding(.leading, 16) // Align with name (past dot)
-            }
-
-            // Line 3: Actions
-            HStack {
-                Spacer()
-
-                // Dismiss
-                Button(action: {
-                    withAnimation(DS.Motion.smooth) {
-                        viewModel.dismissKilled(port: captured.port)
-                    }
-                }) {
-                    Text("Dismiss")
-                        .font(.system(size: DS.Font.sm))
-                        .foregroundColor(AdaptiveColor.textTertiary.resolve(for: colorScheme))
-                        .padding(.horizontal, DS.Spacing.sm)
-                        .padding(.vertical, DS.Spacing.xs)
-                        .background(
-                            RoundedRectangle(cornerRadius: DS.Rename.buttonRadius)
-                                .fill(dismissHovering
-                                    ? AdaptiveColor.surfaceHover.resolve(for: colorScheme)
-                                    : .clear)
-                        )
-                }
-                .buttonStyle(.plain)
-                .onHover { dismissHovering = $0 }
-
-                // Restart
-                Button(action: {
-                    withAnimation(DS.Motion.smooth) {
-                        viewModel.restartService(port: captured.port)
-                    }
-                }) {
-                    Text("Restart")
-                        .font(.system(size: DS.Font.sm, weight: .medium))
-                        .foregroundColor(DS.Brand.coral)
-                        .padding(.horizontal, DS.Spacing.sm)
-                        .padding(.vertical, DS.Spacing.xs)
-                        .background(
-                            RoundedRectangle(cornerRadius: DS.Rename.buttonRadius)
-                                .fill(restartHovering
-                                    ? DS.Brand.coral.opacity(0.1)
-                                    : .clear)
-                        )
-                }
-                .buttonStyle(.plain)
-                .onHover { restartHovering = $0 }
             }
         }
         .padding(.vertical, DS.Spacing.md)
         .padding(.horizontal, DS.Spacing.lg)
-        .opacity(DS.Card.stoppedOpacity)
         .background(
             RoundedRectangle(cornerRadius: DS.Radius.sm)
                 .fill(isHovering
@@ -101,18 +74,60 @@ struct StoppedServiceCard: View {
                     : .clear)
         )
         .onHover { hovering in
-            withAnimation(DS.Motion.easeOut) {
-                isHovering = hovering
+            withAnimation(DS.Motion.easeOut) { isHovering = hovering }
+        }
+    }
+
+    // MARK: - Action Button
+
+    private func actionButton(label: String, icon: String, color: Color, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 4) {
+                Image(systemName: icon)
+                    .font(.system(size: 10, weight: .medium))
+                Text(label)
+                    .font(.system(size: DS.Font.xs, weight: .medium))
             }
+            .foregroundColor(color)
+            .padding(.horizontal, DS.Spacing.sm)
+            .padding(.vertical, DS.Spacing.xs)
+            .background(
+                RoundedRectangle(cornerRadius: DS.Rename.buttonRadius)
+                    .fill(color.opacity(0.08))
+            )
+        }
+        .buttonStyle(.plain)
+        .onHover { h in
+            if h { NSCursor.pointingHand.push() } else { NSCursor.pop() }
         }
     }
 
     // MARK: - Helpers
 
-    /// Capitalize process name for display
     private var friendlyName: String {
         let name = captured.processName
         if name.isEmpty { return "Process" }
         return name.prefix(1).uppercased() + name.dropFirst()
+    }
+
+    /// Open Terminal.app at the service's working directory
+    private func openInTerminal() {
+        guard let dir = captured.workingDir else { return }
+
+        // AppleScript: tell Terminal to open a new window at the directory
+        let script = """
+        tell application "Terminal"
+            activate
+            do script "cd \(dir.replacingOccurrences(of: "\"", with: "\\\""))"
+        end tell
+        """
+
+        if let appleScript = NSAppleScript(source: script) {
+            var error: NSDictionary?
+            appleScript.executeAndReturnError(&error)
+            if let error = error {
+                print("[StoppedServiceCard] AppleScript error: \(error)")
+            }
+        }
     }
 }

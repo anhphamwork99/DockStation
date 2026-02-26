@@ -153,7 +153,10 @@ struct IconButton: View {
             IconButtonLabel(systemName: systemName, isHovering: isHovering)
         }
         .buttonStyle(.plain)
-        .onHover { isHovering = $0 }
+        .onHover { h in
+            isHovering = h
+            if h { NSCursor.pointingHand.push() } else { NSCursor.pop() }
+        }
         .help(help)
     }
 }

@@ -47,13 +47,6 @@ struct RunningServiceCard: View {
                             withAnimation(DS.Motion.easeOut) { isEditing = true }
                         }
 
-                    if service.isCustomName {
-                        Image(systemName: "pencil")
-                            .font(.system(size: 8))
-                            .foregroundColor(AdaptiveColor.textTertiary.resolve(for: colorScheme))
-                            .padding(.leading, 4)
-                    }
-
                     Spacer(minLength: DS.Spacing.lg)
 
                     // Port badge (coral, prominent)

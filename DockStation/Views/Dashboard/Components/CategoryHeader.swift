@@ -55,6 +55,7 @@ struct CategoryHeader: View {
                 withAnimation(DS.Motion.easeOut) {
                     isHovering = hovering
                 }
+                if hovering { NSCursor.pointingHand.push() } else { NSCursor.pop() }
             }
 
             // Thin divider

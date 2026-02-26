@@ -349,8 +349,37 @@ actor ServiceIntelligence {
     /// Extract project path for display
     private func extractProjectPaths(_ services: [ServiceInfo]) -> [ServiceInfo] {
         services.map { var s = $0
-            s.projectPath = extractPath(from: s.command)
+            if s.category == .docker {
+                // Docker: show container image instead of Docker.app path
+                s.projectPath = resolveDockerImage(s) ?? "Docker container"
+            } else {
+                s.projectPath = extractPath(from: s.command)
+            }
             return s
+        }
+    }
+
+    /// Resolve Docker container image for display
+    /// "mailpit/mailpit:latest", "mysql:8.0", etc.
+    private func resolveDockerImage(_ service: ServiceInfo) -> String? {
+        guard let dockerCLI = resolveDockerCLI() else { return nil }
+
+        let process = Process()
+        let pipe = Pipe()
+        process.executableURL = dockerCLI
+        process.arguments = ["ps", "--filter", "publish=\(service.port)", "--format", "{{.Image}}"]
+        process.standardOutput = pipe
+        process.standardError = FileHandle.nullDevice
+
+        do {
+            try process.run()
+            process.waitUntilExit()
+            let data = pipe.fileHandleForReading.readDataToEndOfFile()
+            let image = String(data: data, encoding: .utf8)?
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            return (image?.isEmpty == true) ? nil : image
+        } catch {
+            return nil
         }
     }
 
