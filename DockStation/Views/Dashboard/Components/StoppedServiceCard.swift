@@ -2,9 +2,8 @@ import SwiftUI
 
 /// v1.1 Stopped service card (Component Spec §5)
 ///
-/// 2-line card with action buttons.
-/// "Open in Terminal" opens Terminal.app at the working directory
-/// so user can restart manually.
+/// Docker:     [●] Name  :port  [▶ Start Container] [✕ Dismiss]
+/// Non-Docker: [●] Name  :port  [⬛ Open in Terminal] [✕ Dismiss]
 struct StoppedServiceCard: View {
     let captured: ProcessController.CapturedCommand
     @ObservedObject var viewModel: ServiceListViewModel
@@ -33,8 +32,19 @@ struct StoppedServiceCard: View {
                         .foregroundColor(AdaptiveColor.textTertiary.resolve(for: colorScheme))
                         .padding(.trailing, DS.Spacing.sm)
 
-                    // Open in Terminal (replaces unreliable Restart)
-                    if captured.workingDir != nil {
+                    // Primary action: Docker vs non-Docker
+                    if captured.isDocker {
+                        // Docker: reliable start via `docker start`
+                        actionButton(
+                            label: "Start Container",
+                            icon: "play.fill",
+                            color: DS.Brand.coral
+                        ) {
+                            viewModel.startDockerContainer(port: captured.port)
+                        }
+                        .padding(.trailing, DS.Spacing.xs)
+                    } else if captured.workingDir != nil {
+                        // Non-Docker: open Terminal at working dir
                         actionButton(
                             label: "Open in Terminal",
                             icon: "terminal",
@@ -57,8 +67,10 @@ struct StoppedServiceCard: View {
                     }
                 }
 
-                // Line 2: Last command
-                Text(captured.command)
+                // Line 2: Command or container info
+                Text(captured.isDocker
+                    ? "Container: \(captured.containerName ?? "unknown")"
+                    : captured.command)
                     .font(.system(size: DS.Font.xs))
                     .foregroundColor(AdaptiveColor.textTertiary.resolve(for: colorScheme))
                     .lineLimit(1)
@@ -110,24 +122,21 @@ struct StoppedServiceCard: View {
         return name.prefix(1).uppercased() + name.dropFirst()
     }
 
-    /// Open Terminal.app at the service's working directory
     private func openInTerminal() {
-        guard let dir = captured.workingDir else { return }
+        guard let dir = captured.workingDir,
+              !dir.hasPrefix("/Applications/") else { return } // Skip useless paths
 
-        // AppleScript: tell Terminal to open a new window at the directory
+        let escaped = dir.replacingOccurrences(of: "\"", with: "\\\"")
         let script = """
         tell application "Terminal"
             activate
-            do script "cd \(dir.replacingOccurrences(of: "\"", with: "\\\""))"
+            do script "cd \\"\(escaped)\\""
         end tell
         """
 
         if let appleScript = NSAppleScript(source: script) {
             var error: NSDictionary?
             appleScript.executeAndReturnError(&error)
-            if let error = error {
-                print("[StoppedServiceCard] AppleScript error: \(error)")
-            }
         }
     }
 }

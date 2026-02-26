@@ -199,7 +199,7 @@ class ServiceListViewModel: ObservableObject {
         confirmingStop = nil
 
         // Capture command BEFORE stopping (for stopped card display)
-        let captured = ProcessController.captureCommand(
+        var captured = ProcessController.captureCommand(
             pid: service.pid,
             processName: service.processName,
             port: service.port
@@ -209,7 +209,10 @@ class ServiceListViewModel: ObservableObject {
 
         if service.category == .docker {
             // Docker: use `docker stop <container>` (NEVER kill Docker daemon PID!)
-            success = await ProcessController.stopDockerContainer(port: service.port)
+            let result = await ProcessController.stopDockerContainer(port: service.port)
+            success = result.success
+            // Store container name for "Start Container" button
+            captured?.containerName = result.containerName
         } else {
             // Non-Docker: kill PID
             success = await ProcessController.kill(pid: service.pid)
@@ -233,7 +236,7 @@ class ServiceListViewModel: ObservableObject {
         await performScan()
     }
 
-    /// Restart a previously killed service
+    /// Restart a previously killed service (non-Docker)
     func restartService(port: Int) {
         guard let captured = killedServices[port] else { return }
 
@@ -245,6 +248,25 @@ class ServiceListViewModel: ObservableObject {
             // Trigger scan after brief delay to pick up restarted service
             Task {
                 try? await Task.sleep(for: .seconds(1))
+                await performScan()
+            }
+        }
+    }
+
+    /// Start a previously stopped Docker container
+    func startDockerContainer(port: Int) {
+        guard let captured = killedServices[port],
+              let containerName = captured.containerName else { return }
+
+        Task {
+            let success = await ProcessController.startDockerContainer(name: containerName)
+            if success {
+                await MainActor.run {
+                    withAnimation(DS.Motion.easeOut) {
+                        killedServices[port] = nil
+                    }
+                }
+                try? await Task.sleep(for: .seconds(2))
                 await performScan()
             }
         }

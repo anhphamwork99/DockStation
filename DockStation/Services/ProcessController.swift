@@ -14,12 +14,14 @@ import AppKit
 /// 3. Re-launch via /bin/zsh -c "original command"
 enum ProcessController {
 
-    /// Captured command info for restart capability
+    /// Captured command info for restart/display on stopped tab
     struct CapturedCommand {
-        let command: String        // Full command line with args
-        let workingDir: String?    // Working directory (if available)
-        let processName: String    // For display purposes
-        let port: Int              // Which port it was on
+        let command: String           // Full command line with args
+        let workingDir: String?       // Working directory (if available)
+        let processName: String       // For display purposes
+        let port: Int                 // Which port it was on
+        var containerName: String?    // Docker container name (nil for non-Docker)
+        var isDocker: Bool { containerName != nil }
     }
 
     // MARK: - Command Capture
@@ -78,18 +80,17 @@ enum ProcessController {
     // MARK: - Docker Stop
 
     /// Stop a Docker container by port (CRITICAL: do NOT kill Docker daemon PID!)
-    /// Uses `docker stop <container>` instead of SIGTERM to the proxy process.
-    @discardableResult
-    static func stopDockerContainer(port: Int) async -> Bool {
+    /// Returns (success, containerName) — containerName stored for restart
+    static func stopDockerContainer(port: Int) async -> (success: Bool, containerName: String?) {
         guard let dockerCLI = resolveDockerCLI() else {
             print("[ProcessController] Docker CLI not found, cannot stop container on port \(port)")
-            return false
+            return (false, nil)
         }
 
         // Step 1: Find container name via docker ps --filter publish=PORT
         guard let containerName = getDockerContainerName(port: port, dockerCLI: dockerCLI) else {
             print("[ProcessController] No Docker container found for port \(port)")
-            return false
+            return (false, nil)
         }
 
         // Step 2: docker stop <container>
@@ -112,9 +113,32 @@ enum ProcessController {
                 let err = String(data: data, encoding: .utf8) ?? "unknown error"
                 print("[ProcessController] docker stop failed: \(err)")
             }
-            return success
+            return (success, containerName)
         } catch {
             print("[ProcessController] docker stop error: \(error)")
+            return (false, containerName)
+        }
+    }
+
+    /// Start a previously stopped Docker container
+    @discardableResult
+    static func startDockerContainer(name: String) async -> Bool {
+        guard let dockerCLI = resolveDockerCLI() else { return false }
+
+        let process = Process()
+        process.executableURL = dockerCLI
+        process.arguments = ["start", name]
+        process.standardOutput = FileHandle.nullDevice
+        process.standardError = FileHandle.nullDevice
+
+        do {
+            try process.run()
+            process.waitUntilExit()
+            let success = process.terminationStatus == 0
+            print("[ProcessController] docker start \(name): \(success ? "OK" : "FAILED")")
+            return success
+        } catch {
+            print("[ProcessController] docker start error: \(error)")
             return false
         }
     }
