@@ -59,6 +59,12 @@ actor ServiceIntelligence {
 
     private func filterSystemProcesses(_ services: [ServiceInfo]) -> [ServiceInfo] {
         services.filter { service in
+            // NEVER filter Docker processes — they expose user container ports
+            let isDocker = service.processName.lowercased().contains("docker") ||
+                           service.command.lowercased().contains("docker") ||
+                           service.processName.lowercased().contains("com.docker")
+            if isDocker { return true }
+
             // Check process name blacklist
             if systemProcessNames.contains(service.processName) {
                 return false

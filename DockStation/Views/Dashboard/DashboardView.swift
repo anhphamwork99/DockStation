@@ -70,6 +70,15 @@ struct DashboardView: View {
             }
             .buttonStyle(.plain)
             .help("Refresh now")
+
+            // Settings button
+            Button(action: { openSettings() }) {
+                Image(systemName: "gearshape")
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundColor(AdaptiveColor.textSecondary.resolve(for: colorScheme))
+            }
+            .buttonStyle(.plain)
+            .help("Settings")
         }
         .padding(.horizontal, DS.Spacing.xl)
         .padding(.vertical, DS.Spacing.lg)
@@ -194,5 +203,11 @@ struct DashboardView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .padding(DS.Spacing.xl)
+    }
+
+    // MARK: - Helpers
+
+    private func openSettings() {
+        NSApp.sendAction(Selector(("showSettingsWindow:")), to: nil, from: nil)
     }
 }

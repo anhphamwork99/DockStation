@@ -11,6 +11,7 @@ struct RunningServiceCard: View {
 
     @State private var isHovering = false
     @State private var isEditing = false
+    @State private var isConfirmingStop = false
 
     var body: some View {
         if isEditing {
@@ -29,7 +30,7 @@ struct RunningServiceCard: View {
 
             // Info columns
             VStack(alignment: .leading, spacing: DS.Card.gap) {
-                // Line 1: Name + ✏️ + port + uptime
+                // Line 1: Name + ✏️ + metrics + port + uptime + ⋯
                 HStack(spacing: DS.Spacing.sm) {
                     // Friendly name (clickable for rename)
                     Button(action: {
@@ -54,6 +55,18 @@ struct RunningServiceCard: View {
 
                     Spacer()
 
+                    // CPU & RAM inline
+                    if let cpu = service.cpuUsage {
+                        Text("\(Int(cpu))%")
+                            .font(.system(size: DS.Font.xs).monospacedDigit())
+                            .foregroundColor(AdaptiveColor.textTertiary.resolve(for: colorScheme))
+                    }
+                    if let mem = service.memoryMB {
+                        Text("\(Int(mem))MB")
+                            .font(.system(size: DS.Font.xs).monospacedDigit())
+                            .foregroundColor(AdaptiveColor.textTertiary.resolve(for: colorScheme))
+                    }
+
                     // Port (coral, clickable)
                     Button(action: { viewModel.openInBrowser(service) }) {
                         Text(service.portDisplay)
@@ -68,23 +81,19 @@ struct RunningServiceCard: View {
                             .font(.system(size: DS.Font.xs).monospacedDigit())
                             .foregroundColor(AdaptiveColor.textTertiary.resolve(for: colorScheme))
                     }
-                }
 
-                // Line 2: Project path + ⋯ menu
-                HStack {
-                    Text(service.projectPath ?? service.command)
-                        .font(.system(size: DS.Font.xs))
-                        .foregroundColor(AdaptiveColor.textTertiary.resolve(for: colorScheme))
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-
-                    Spacer()
-
-                    // ⋯ more menu (fade in on hover)
+                    // ⋯ more menu (always on line 1, fade in on hover)
                     moreMenu
-                        .opacity(isHovering ? 1 : 0)
+                        .opacity(isHovering ? 1 : 0.3)
                         .animation(DS.Motion.easeOut, value: isHovering)
                 }
+
+                // Line 2: Project path
+                Text(service.projectPath ?? service.command)
+                    .font(.system(size: DS.Font.xs))
+                    .foregroundColor(AdaptiveColor.textTertiary.resolve(for: colorScheme))
+                    .lineLimit(1)
+                    .truncationMode(.middle)
             }
         }
         .padding(.vertical, DS.Spacing.md)
@@ -96,17 +105,15 @@ struct RunningServiceCard: View {
                     : .clear)
         )
         .contentShape(Rectangle())
-        .onTapGesture {
-            viewModel.openInBrowser(service)
-        }
         .onHover { hovering in
             withAnimation(DS.Motion.easeOut) {
                 isHovering = hovering
             }
-            if hovering {
-                NSCursor.pointingHand.push()
-            } else {
-                NSCursor.pop()
+        }
+        // Stop confirmation overlay
+        .overlay {
+            if isConfirmingStop {
+                stopConfirmation
             }
         }
     }
@@ -146,6 +153,42 @@ struct RunningServiceCard: View {
         )
     }
 
+    // MARK: - Stop Confirmation
+
+    private var stopConfirmation: some View {
+        HStack {
+            Spacer()
+            Text("Stop \(service.friendlyName)?")
+                .font(.system(size: DS.Font.sm, weight: .medium))
+                .foregroundColor(AdaptiveColor.textPrimary.resolve(for: colorScheme))
+            Button("Cancel") {
+                withAnimation(DS.Motion.easeOut) {
+                    isConfirmingStop = false
+                }
+            }
+            .buttonStyle(.plain)
+            .foregroundColor(AdaptiveColor.textSecondary.resolve(for: colorScheme))
+
+            Button("Stop") {
+                Task {
+                    await viewModel.confirmStop(service)
+                }
+                withAnimation(DS.Motion.easeOut) {
+                    isConfirmingStop = false
+                }
+            }
+            .buttonStyle(.plain)
+            .foregroundColor(.red)
+            Spacer()
+        }
+        .padding(.vertical, DS.Spacing.md)
+        .padding(.horizontal, DS.Spacing.lg)
+        .background(
+            RoundedRectangle(cornerRadius: DS.Radius.sm)
+                .fill(AdaptiveColor.surface.resolve(for: colorScheme))
+        )
+    }
+
     // MARK: - More Menu (⋯)
 
     private var moreMenu: some View {
@@ -173,19 +216,14 @@ struct RunningServiceCard: View {
 
             Divider()
 
-            // CPU/RAM/PID info (non-interactive)
-            if let cpu = service.cpuUsage {
-                Text("CPU: \(Int(cpu))%")
-            }
-            if let mem = service.memoryMB {
-                Text("RAM: \(Int(mem))MB")
-            }
             Text("PID: \(service.pid)")
 
             Divider()
 
             Button(role: .destructive, action: {
-                viewModel.requestStop(service)
+                withAnimation(DS.Motion.easeOut) {
+                    isConfirmingStop = true
+                }
             }) {
                 Label("Stop Process", systemImage: "stop.fill")
             }
@@ -193,7 +231,7 @@ struct RunningServiceCard: View {
             Image(systemName: "ellipsis")
                 .font(.system(size: 12, weight: .medium))
                 .foregroundColor(AdaptiveColor.textTertiary.resolve(for: colorScheme))
-                .frame(width: 24, height: 24)
+                .frame(width: 28, height: 28)
                 .contentShape(Rectangle())
         }
         .menuStyle(.borderlessButton)
