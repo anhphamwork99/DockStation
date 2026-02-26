@@ -22,14 +22,14 @@ struct CategoryHeader: View {
                 HStack {
                     // Category name (ALL CAPS)
                     Text(title.uppercased())
-                        .font(.system(size: DS.Font.xs, weight: .medium))
-                        .foregroundColor(AdaptiveColor.textTertiary.resolve(for: colorScheme))
+                        .font(.system(size: DS.Font.sm, weight: .medium))
+                        .foregroundColor(AdaptiveColor.textSecondary.resolve(for: colorScheme))
                         .tracking(DS.Category.letterSpacing)
 
                     // Count
                     Text("(\(count))")
-                        .font(.system(size: DS.Font.xs))
-                        .foregroundColor(AdaptiveColor.textTertiary.resolve(for: colorScheme))
+                        .font(.system(size: DS.Font.sm))
+                        .foregroundColor(AdaptiveColor.textSecondary.resolve(for: colorScheme))
 
                     Spacer()
 

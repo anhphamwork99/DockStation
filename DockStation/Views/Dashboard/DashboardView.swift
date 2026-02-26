@@ -71,8 +71,8 @@ struct DashboardView: View {
             .buttonStyle(.plain)
             .help("Refresh now")
 
-            // Settings button
-            Button(action: { openSettings() }) {
+            // Settings button (use SettingsLink to open Settings scene)
+            SettingsLink {
                 Image(systemName: "gearshape")
                     .font(.system(size: 14, weight: .medium))
                     .foregroundColor(AdaptiveColor.textSecondary.resolve(for: colorScheme))
@@ -177,7 +177,7 @@ struct DashboardView: View {
                 .font(.system(size: DS.Font.lg, weight: .medium))
                 .foregroundColor(AdaptiveColor.textSecondary.resolve(for: colorScheme))
 
-            Text("Start a local server to see it here")
+            Text("Services on ports 3000–9999 appear automatically.\nTry: npm start, python -m http.server, docker compose up")
                 .font(.system(size: DS.Font.base))
                 .foregroundColor(AdaptiveColor.textTertiary.resolve(for: colorScheme))
                 .multilineTextAlignment(.center)
@@ -203,11 +203,5 @@ struct DashboardView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .padding(DS.Spacing.xl)
-    }
-
-    // MARK: - Helpers
-
-    private func openSettings() {
-        NSApp.sendAction(Selector(("showSettingsWindow:")), to: nil, from: nil)
     }
 }

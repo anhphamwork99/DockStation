@@ -29,8 +29,8 @@ enum DS {
         static let surfaceHover = Color(red: 0.95, green: 0.94, blue: 0.93) // #F2EFEC
         static let border = Color(red: 0.92, green: 0.91, blue: 0.89)       // #EBE8E4
         static let textPrimary = Color(red: 0.17, green: 0.16, blue: 0.15)  // #2C2825
-        static let textSecondary = Color(red: 0.54, green: 0.52, blue: 0.49) // #8A847D
-        static let textTertiary = Color(red: 0.71, green: 0.69, blue: 0.66) // #B5AFA8
+        static let textSecondary = Color(red: 0.42, green: 0.40, blue: 0.38) // #6B6560 — 4.6:1 contrast
+        static let textTertiary = Color(red: 0.54, green: 0.52, blue: 0.49)  // #8A847D — 3.5:1 contrast
     }
 
     enum Dark {
@@ -40,7 +40,7 @@ enum DS {
         static let border = Color(red: 0.22, green: 0.22, blue: 0.23)       // #38383A
         static let textPrimary = Color(red: 0.96, green: 0.96, blue: 0.97)  // #F5F5F7
         static let textSecondary = Color(red: 0.60, green: 0.60, blue: 0.62) // #98989D
-        static let textTertiary = Color(red: 0.39, green: 0.39, blue: 0.40) // #636366
+        static let textTertiary = Color(red: 0.56, green: 0.56, blue: 0.58) // #8E8E93 — improved dark visibility
     }
 
     // MARK: - Spacing (8pt grid)
@@ -111,7 +111,7 @@ enum DS {
     /// Service card tokens
     enum Card {
         static let runningHeight: CGFloat = 56       // 8pt grid: 7 × 8
-        static let stoppedOpacity: Double = 0.7      // De-emphasized feel
+        static let stoppedOpacity: Double = 1.0      // No opacity penalty (de-emphasize via color only)
         static let gap: CGFloat = 4                  // DS.Spacing.xs between cards
     }
 }

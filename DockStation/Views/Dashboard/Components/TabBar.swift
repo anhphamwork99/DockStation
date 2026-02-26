@@ -62,7 +62,7 @@ struct DashboardTabBar: View {
                     } else {
                         Text("(\(count))")
                             .font(.system(size: DS.Font.base))
-                            .foregroundColor(AdaptiveColor.textTertiary.resolve(for: colorScheme))
+                            .foregroundColor(AdaptiveColor.textSecondary.resolve(for: colorScheme))
                     }
                 }
 

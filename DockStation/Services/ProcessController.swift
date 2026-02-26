@@ -78,18 +78,24 @@ enum ProcessController {
     // MARK: - Restart
 
     /// Restarts a previously captured command
-    /// Uses /bin/zsh -c to handle complex commands (npm, pipes, etc.)
+    /// Uses /bin/zsh -l -c to handle complex commands (npm, pipes, etc.)
+    /// Login shell (-l) ensures PATH contains node/npm/python/etc.
     /// Fire-and-forget: does NOT wait for the command to exit
     @discardableResult
     static func restart(captured: CapturedCommand) -> Bool {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/bin/zsh")
-        process.arguments = ["-c", captured.command]
+        // -l = login shell (loads ~/.zshrc for PATH)
+        // -c = execute command string
+        process.arguments = ["-l", "-c", captured.command]
 
         // Set working directory if available
         if let dir = captured.workingDir {
             process.currentDirectoryURL = URL(fileURLWithPath: dir)
         }
+
+        // Inherit environment variables (critical for dev tools)
+        process.environment = ProcessInfo.processInfo.environment
 
         // Detach stdout/stderr so they don't block
         process.standardOutput = FileHandle.nullDevice
