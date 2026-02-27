@@ -240,8 +240,8 @@ enum ProcessController {
         return await restartInTerminal(command: captured.command, workingDir: captured.workingDir)
     }
 
-    /// Opens Terminal.app with the given command. Uses a temp script file
-    /// to avoid multi-layer escaping issues (shell → AppleScript → Terminal).
+    /// Opens Terminal.app with the given command using a temp script file
+    /// and /usr/bin/osascript (more reliable than NSAppleScript from background threads).
     static func restartInTerminal(command: String, workingDir: String?) async -> RestartResult {
         // Validate working directory if provided
         if let dir = workingDir {
@@ -251,57 +251,66 @@ enum ProcessController {
             }
         }
 
-        // Write a temp script with the exact command
-        // This avoids all escaping issues
-        let scriptDir = FileManager.default.temporaryDirectory
-        let scriptFile = scriptDir.appendingPathComponent("dockstation-restart-\(UUID().uuidString.prefix(8)).sh")
+        // Write temp script with the exact command (avoids all escaping issues)
+        let scriptFile = "/tmp/dockstation-restart-\(UUID().uuidString.prefix(8)).sh"
 
         var scriptContent = "#!/bin/zsh\n"
-        scriptContent += "# DockStation restart script (auto-generated, safe to delete)\n"
+        scriptContent += "# DockStation restart script\n"
         if let dir = workingDir {
             scriptContent += "cd \"\(dir)\"\n"
         }
         scriptContent += "\(command)\n"
 
         do {
-            try scriptContent.write(to: scriptFile, atomically: true, encoding: .utf8)
-            // Make executable
+            try scriptContent.write(toFile: scriptFile, atomically: true, encoding: .utf8)
             try FileManager.default.setAttributes(
                 [.posixPermissions: 0o755],
-                ofItemAtPath: scriptFile.path
+                ofItemAtPath: scriptFile
             )
         } catch {
             print("[ProcessController] Failed to write restart script: \(error)")
             return .failed(.terminalLaunchFailed("Could not create restart script"))
         }
 
-        // Build AppleScript to run the script in Terminal.app
-        let script = """
+        print("[ProcessController] Script written to: \(scriptFile)")
+        print("[ProcessController] Script content:\n\(scriptContent)")
+
+        // Use /usr/bin/osascript binary (reliable from any thread)
+        let appleScript = """
         tell application "Terminal"
             activate
-            do script "\(scriptFile.path)"
+            do script "\(scriptFile)"
         end tell
         """
 
-        var errorDict: NSDictionary?
-        guard let appleScript = NSAppleScript(source: script) else {
-            return .failed(.terminalLaunchFailed("Could not create AppleScript"))
+        let process = Process()
+        let errPipe = Pipe()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
+        process.arguments = ["-e", appleScript]
+        process.standardOutput = FileHandle.nullDevice
+        process.standardError = errPipe
+
+        do {
+            try process.run()
+            process.waitUntilExit()
+
+            if process.terminationStatus != 0 {
+                let errData = errPipe.fileHandleForReading.readDataToEndOfFile()
+                let errMsg = String(data: errData, encoding: .utf8) ?? "Unknown error"
+                print("[ProcessController] osascript error: \(errMsg)")
+                return .failed(.terminalLaunchFailed(errMsg))
+            }
+        } catch {
+            print("[ProcessController] Failed to launch osascript: \(error)")
+            return .failed(.terminalLaunchFailed(error.localizedDescription))
         }
 
-        appleScript.executeAndReturnError(&errorDict)
-
-        if let error = errorDict {
-            let msg = error[NSAppleScript.errorMessage] as? String ?? "Unknown AppleScript error"
-            print("[ProcessController] AppleScript error: \(msg)")
-            return .failed(.terminalLaunchFailed(msg))
+        // Clean up script after delay
+        DispatchQueue.global().asyncAfter(deadline: .now() + 10) {
+            try? FileManager.default.removeItem(atPath: scriptFile)
         }
 
-        // Clean up script after a delay (give Terminal time to read it)
-        DispatchQueue.global().asyncAfter(deadline: .now() + 5) {
-            try? FileManager.default.removeItem(at: scriptFile)
-        }
-
-        print("[ProcessController] Launched in Terminal via script: \(command)")
+        print("[ProcessController] Launched in Terminal: \(command)")
         return .success
     }
 
