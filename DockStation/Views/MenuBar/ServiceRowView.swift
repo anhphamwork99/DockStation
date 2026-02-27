@@ -28,8 +28,8 @@ struct ServiceRowView: View {
 
     private var serviceRow: some View {
         HStack(alignment: .center, spacing: DS.Spacing.md) {
-            // Status dot (MCP: running if pid > 0)
-            StatusDot(isRunning: !service.isMCPService || service.pid > 0)
+            // Service icon with status dot (v1.2 ICON-03)
+            ServiceIconView(service: service, size: DS.Icon.menuBarSize)
 
             // Bookmark indicator (v1.2 BOOK-01)
             if service.isBookmarked {

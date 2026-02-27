@@ -120,6 +120,13 @@ enum DS {
         static let running = Color(red: 0.30, green: 0.75, blue: 0.40) // #4DBF66 — green
         static let stopped = Color(red: 0.60, green: 0.60, blue: 0.62) // #98989D — gray
     }
+
+    // MARK: - v1.2 Service Icon Tokens (Phase 17)
+    enum Icon {
+        static let dashboardSize: CGFloat = 20   // Icon size in Dashboard cards
+        static let menuBarSize: CGFloat = 16     // Icon size in MenuBar rows
+        static let statusDotSize: CGFloat = 7    // Status dot overlay
+    }
 }
 
 // MARK: - Adaptive Color Helper

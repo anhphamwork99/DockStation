@@ -69,8 +69,8 @@ struct RunningServiceCard: View {
 
     private var normalCard: some View {
         HStack(alignment: .center, spacing: DS.Spacing.sm) {
-            // Status dot (MCP: running if pid > 0, pulsing if restarting)
-            StatusDot(isRunning: !service.isMCPService || service.pid > 0)
+            // Service icon with status dot overlay (v1.2 ICON-03)
+            ServiceIconView(service: service, size: DS.Icon.dashboardSize)
                 .opacity(isRestarting ? 0.5 : 1.0)
                 .animation(isRestarting
                     ? .easeInOut(duration: 0.8).repeatForever(autoreverses: true)
@@ -195,7 +195,7 @@ struct RunningServiceCard: View {
 
     private var editingCard: some View {
         HStack(spacing: DS.Spacing.sm) {
-            StatusDot(isRunning: true)
+            ServiceIconView(service: service, size: DS.Icon.dashboardSize, showStatusDot: false)
                 .padding(.top, 2)
 
             InlineRenameField(
