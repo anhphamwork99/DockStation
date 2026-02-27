@@ -50,7 +50,7 @@ import Observation
     private let monitor = ProcessMonitor()
     private let intelligence = ServiceIntelligence()
     private let mcpMonitor = MCPMonitor()
-    nonisolated(unsafe) private var scanTask: Task<Void, Never>?
+    private var scanTask: Task<Void, Never>?
     private var previousServices: [ServiceInfo] = []
     private var hasCompletedInitialScan = false
 
@@ -99,7 +99,7 @@ import Observation
         startScanning()
     }
 
-    deinit {
+    @MainActor deinit {
         scanTask?.cancel()
     }
 

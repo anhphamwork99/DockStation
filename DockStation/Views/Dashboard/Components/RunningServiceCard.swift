@@ -79,24 +79,15 @@ struct RunningServiceCard: View {
             // Left content: Name + Path
             VStack(alignment: .leading, spacing: 6) {
                 // Name (click to rename — not for MCP)
-                HStack(spacing: 4) {
-                    // Bookmark indicator (non-interactive, v1.2)
-                    if service.isBookmarked {
-                        Image(systemName: "star.fill")
-                            .font(.system(size: 9))
-                            .foregroundColor(.yellow)
-                    }
-
-                    Text(service.friendlyName)
-                        .font(.system(size: DS.Font.base, weight: .medium))
-                        .foregroundColor(AdaptiveColor.textPrimary.resolve(for: colorScheme))
-                        .lineLimit(1)
-                        .onTapGesture {
-                            if !service.isMCPService {
-                                withAnimation(DS.Motion.easeOut) { isEditing = true }
-                            }
+                Text(service.friendlyName)
+                    .font(.system(size: DS.Font.base, weight: .medium))
+                    .foregroundColor(AdaptiveColor.textPrimary.resolve(for: colorScheme))
+                    .lineLimit(1)
+                    .onTapGesture {
+                        if !service.isMCPService {
+                            withAnimation(DS.Motion.easeOut) { isEditing = true }
                         }
-                }
+                    }
 
                 Text(service.projectPath ?? service.command)
                     .font(.system(size: DS.Font.xs))
@@ -199,24 +190,6 @@ struct RunningServiceCard: View {
         }
     }
 
-    // MARK: - Bookmark Star (v1.2 BOOK-01)
-
-    private var bookmarkStar: some View {
-        Button(action: {
-            viewModel.toggleBookmark(for: service)
-        }) {
-            Image(systemName: service.isBookmarked ? "star.fill" : "star")
-                .font(.system(size: 11))
-                .foregroundColor(service.isBookmarked
-                    ? Color.yellow
-                    : AdaptiveColor.textTertiary.resolve(for: colorScheme))
-        }
-        .buttonStyle(.plain)
-        .onHover { h in
-            if h { NSCursor.pointingHand.push() } else { NSCursor.pop() }
-        }
-        .help(service.isBookmarked ? "Remove bookmark" : "Bookmark")
-    }
 
     // MARK: - Editing Card
 
@@ -321,8 +294,8 @@ struct RunningServiceCard: View {
                     viewModel.toggleBookmark(for: service)
                 }) {
                     Label(
-                        service.isBookmarked ? "Remove Bookmark" : "Bookmark",
-                        systemImage: service.isBookmarked ? "star.slash" : "star"
+                        service.isBookmarked ? "Unpin" : "Pin",
+                        systemImage: service.isBookmarked ? "pin.slash" : "pin"
                     )
                 }
 
@@ -358,8 +331,8 @@ struct RunningServiceCard: View {
         .menuIndicator(.hidden)
         .fixedSize()
         .onHover { hovering in
-            // Override card cursor for menu area
             if hovering { NSCursor.arrow.push() } else { NSCursor.pop() }
         }
+        .help("Actions")
     }
 }

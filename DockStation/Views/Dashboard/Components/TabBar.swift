@@ -1,9 +1,9 @@
 import SwiftUI
 
-/// Dashboard tab options (v1.1 UI-01, v1.2 bookmarks tab)
+/// Dashboard tab options (v1.1 UI-01, v1.2 pinned tab)
 enum DashboardTab: String, CaseIterable {
+    case pinned = "Pinned"
     case running = "Running"
-    case bookmarks = "Bookmarks"
     case stopped = "Stopped"
 }
 
@@ -13,8 +13,8 @@ enum DashboardTab: String, CaseIterable {
 /// that slides horizontally on switch.
 struct DashboardTabBar: View {
     @Binding var activeTab: DashboardTab
+    let pinnedCount: Int
     let runningCount: Int
-    let bookmarkCount: Int
     let stoppedCount: Int
     @Environment(\.colorScheme) var colorScheme
 
@@ -23,8 +23,8 @@ struct DashboardTabBar: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: DS.Tab.gap) {
+                tabButton(.pinned, count: pinnedCount)
                 tabButton(.running, count: runningCount)
-                tabButton(.bookmarks, count: bookmarkCount, icon: "star.fill")
                 tabButton(.stopped, count: stoppedCount)
                 Spacer()
             }
@@ -40,7 +40,7 @@ struct DashboardTabBar: View {
 
     // MARK: - Tab Button
 
-    private func tabButton(_ tab: DashboardTab, count: Int, icon: String? = nil) -> some View {
+    private func tabButton(_ tab: DashboardTab, count: Int) -> some View {
         let isActive = activeTab == tab
 
         return Button(action: {
@@ -53,11 +53,6 @@ struct DashboardTabBar: View {
 
                 // Label with badge
                 HStack(spacing: DS.Spacing.xs) {
-                    if let icon = icon {
-                        Image(systemName: icon)
-                            .font(.system(size: 10))
-                            .foregroundColor(isActive ? DS.Brand.coral : AdaptiveColor.textSecondary.resolve(for: colorScheme))
-                    }
                     Text(tab.rawValue)
                         .font(.system(size: DS.Font.base, weight: isActive ? .medium : .regular))
                         .foregroundColor(isActive
@@ -67,8 +62,8 @@ struct DashboardTabBar: View {
                     // Badge count
                     if tab == .stopped && count == 0 {
                         // Hide badge for stopped when 0
-                    } else if tab == .bookmarks && count == 0 {
-                        // Hide badge for bookmarks when 0
+                    } else if tab == .pinned && count == 0 {
+                        // Hide badge for pinned when 0
                     } else {
                         Text("(\(count))")
                             .font(.system(size: DS.Font.base))

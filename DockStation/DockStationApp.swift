@@ -60,7 +60,8 @@ struct DockStationApp: App {
         Window("Dock Station Dashboard", id: "dashboard") {
             DashboardView(viewModel: viewModel)
                 .onAppear {
-                    // Bring app to front when dashboard opens
+                    // Show Dock icon when Dashboard is open
+                    NSApp.setActivationPolicy(.regular)
                     NSApp.activate(ignoringOtherApps: true)
                 }
         }

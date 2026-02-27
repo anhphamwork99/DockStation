@@ -8,7 +8,7 @@ struct DashboardView: View {
     var viewModel: ServiceListViewModel
     @Environment(\.colorScheme) var colorScheme
 
-    @State private var activeTab: DashboardTab = .running
+    @State private var activeTab: DashboardTab = .pinned
     @State private var expandedCategories: Set<ServiceCategory> = [.devServer, .mcp, .tools, .unknown]
 
     var body: some View {
@@ -19,23 +19,23 @@ struct DashboardView: View {
             // MARK: - Tab Bar (v1.1 UI-01)
             DashboardTabBar(
                 activeTab: $activeTab,
+                pinnedCount: pinnedServices.count,
                 runningCount: viewModel.services.count,
-                bookmarkCount: bookmarkedServices.count,
                 stoppedCount: viewModel.killedServices.count
             )
 
             // MARK: - Tab Content
             switch activeTab {
+            case .pinned:
+                pinnedTab
             case .running:
                 runningTab
-            case .bookmarks:
-                bookmarksTab
             case .stopped:
                 stoppedTab
             }
         }
         .frame(
-            minWidth: DS.Layout.dashboardMinWidth,
+            minWidth: 320,
             minHeight: DS.Layout.dashboardMinHeight
         )
         .background(AdaptiveColor.background.resolve(for: colorScheme))
@@ -110,21 +110,21 @@ struct DashboardView: View {
         }
     }
 
-    // MARK: - Bookmarks Tab (v1.2)
+    // MARK: - Pinned Tab (v1.2)
 
-    /// All bookmarked services across categories
-    private var bookmarkedServices: [ServiceInfo] {
+    /// All pinned services across categories
+    private var pinnedServices: [ServiceInfo] {
         viewModel.services.filter { $0.isBookmarked }
     }
 
-    private var bookmarksTab: some View {
+    private var pinnedTab: some View {
         Group {
-            if bookmarkedServices.isEmpty {
-                emptyBookmarksState
+            if pinnedServices.isEmpty {
+                emptyPinnedState
             } else {
                 ScrollView {
                     LazyVStack(spacing: DS.Card.gap) {
-                        ForEach(bookmarkedServices) { service in
+                        ForEach(pinnedServices) { service in
                             RunningServiceCard(service: service, viewModel: viewModel)
                         }
                     }
@@ -231,17 +231,17 @@ struct DashboardView: View {
         .padding(DS.Spacing.xl)
     }
 
-    private var emptyBookmarksState: some View {
+    private var emptyPinnedState: some View {
         VStack(spacing: DS.Spacing.lg) {
-            Image(systemName: "star")
+            Image(systemName: "pin")
                 .font(.system(size: 24, weight: .light))
                 .foregroundColor(AdaptiveColor.textTertiary.resolve(for: colorScheme))
 
-            Text("No bookmarked services")
+            Text("No pinned services")
                 .font(.system(size: DS.Font.lg, weight: .medium))
                 .foregroundColor(AdaptiveColor.textSecondary.resolve(for: colorScheme))
 
-            Text("Star a service from the ⋯ menu to pin it here")
+            Text("Pin a service from the ⋯ menu to keep it here")
                 .font(.system(size: DS.Font.base))
                 .foregroundColor(AdaptiveColor.textTertiary.resolve(for: colorScheme))
                 .multilineTextAlignment(.center)
