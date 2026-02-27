@@ -1,8 +1,8 @@
 import Foundation
 
-/// Service Intelligence Engine (SI-01→05)
+/// Service Intelligence Engine (SI-01→05, v1.2 bookmarks)
 ///
-/// Pipeline: raw services → filter system → categorize → resolve names
+/// Pipeline: raw services → filter system → categorize → resolve names → load bookmarks
 /// Called after PortScanner.scan() in ServiceListViewModel
 actor ServiceIntelligence {
 
@@ -36,7 +36,7 @@ actor ServiceIntelligence {
 
     // MARK: - Public Pipeline
 
-    /// Main pipeline: filter → categorize → resolve names
+    /// Main pipeline: filter → categorize → resolve names → load bookmarks
     func process(services: [ServiceInfo]) async -> [ServiceInfo] {
         var result = services
 
@@ -51,6 +51,9 @@ actor ServiceIntelligence {
 
         // Step 4: Extract project paths
         result = extractProjectPaths(result)
+
+        // Step 5: Load bookmark state (v1.2 BOOK-02)
+        result = await loadBookmarkState(result)
 
         return result
     }
@@ -415,5 +418,17 @@ actor ServiceIntelligence {
             .split(separator: " ")
             .map { $0.prefix(1).uppercased() + $0.dropFirst() }
             .joined(separator: " ")
+    }
+
+    // MARK: - v1.2 Bookmark Loading
+
+    /// Load bookmark state from registry for each service
+    private func loadBookmarkState(_ services: [ServiceInfo]) async -> [ServiceInfo] {
+        var result: [ServiceInfo] = []
+        for var service in services {
+            service.isBookmarked = await registry.isBookmarked(port: service.port)
+            result.append(service)
+        }
+        return result
     }
 }

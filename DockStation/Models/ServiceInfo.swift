@@ -21,6 +21,9 @@ struct ServiceInfo: Identifiable, Equatable {
     var projectPath: String?         // Extracted from command path
     var isSystemProcess: Bool = false // True = should be filtered out
 
+    // MARK: - v1.2 Bookmarks
+    var isBookmarked: Bool = false    // Populated by ServiceIntelligence from registry
+
     // MARK: - Derived
 
     /// v1.1 friendly name with priority chain (SI-05)

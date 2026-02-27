@@ -3,13 +3,14 @@ import Foundation
 /// Persistent service name registry (SR-01, SR-03)
 /// File: ~/.dockstation/registry.json
 ///
-/// Format (SR-03):
+/// Format (SR-03, extended v1.2 BOOK-03):
 /// {
 ///   "services": {
 ///     "3000": {
 ///       "name": "Ghost CMS",
-///       "source": "user",        // "user" | "agent"
-///       "updatedAt": "2026-02-26T..."
+///       "source": "user",        // "user" | "agent" | "system"
+///       "updatedAt": "2026-02-26T...",
+///       "isBookmarked": true      // Optional — backward compatible
 ///     }
 ///   }
 /// }
@@ -22,8 +23,9 @@ actor ServiceRegistry {
 
     struct RegistryEntry: Codable, Sendable {
         var name: String
-        var source: String  // "user" or "agent"
+        var source: String  // "user", "agent", or "system"
         var updatedAt: Date
+        var isBookmarked: Bool?  // v1.2 — Optional for backward compat (BOOK-03)
     }
 
     struct RegistryData: Codable, Sendable {
@@ -90,6 +92,35 @@ actor ServiceRegistry {
     /// Invalidate cache so next load() reads from disk
     func invalidateCache() {
         cache = nil
+    }
+
+    // MARK: - Bookmarks (v1.2 BOOK-01, BOOK-03)
+
+    /// Toggle bookmark state for a port
+    func toggleBookmark(port: Int) {
+        var registry = load()
+        let key = String(port)
+        if var entry = registry.services[key] {
+            entry.isBookmarked = !(entry.isBookmarked ?? false)
+            entry.updatedAt = Date()
+            registry.services[key] = entry
+        } else {
+            // Create minimal entry for bookmark-only (no custom name)
+            registry.services[key] = RegistryEntry(
+                name: "",
+                source: "system",
+                updatedAt: Date(),
+                isBookmarked: true
+            )
+        }
+        cache = registry
+        persist(registry)
+    }
+
+    /// Check if a port is bookmarked
+    func isBookmarked(port: Int) -> Bool {
+        let registry = load()
+        return registry.services[String(port)]?.isBookmarked ?? false
     }
 
     /// Write to disk

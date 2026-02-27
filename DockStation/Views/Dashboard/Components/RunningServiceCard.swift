@@ -35,6 +35,9 @@ struct RunningServiceCard: View {
             // Status dot
             StatusDot(isRunning: true)
 
+            // Bookmark star (v1.2 BOOK-01)
+            bookmarkStar
+
             // Left content: Name + Path
             VStack(alignment: .leading, spacing: 6) {
                 // Name (click to rename)
@@ -115,6 +118,25 @@ struct RunningServiceCard: View {
             .foregroundColor(AdaptiveColor.textTertiary.resolve(for: colorScheme))
     }
 
+    // MARK: - Bookmark Star (v1.2 BOOK-01)
+
+    private var bookmarkStar: some View {
+        Button(action: {
+            viewModel.toggleBookmark(port: service.port)
+        }) {
+            Image(systemName: service.isBookmarked ? "star.fill" : "star")
+                .font(.system(size: 11))
+                .foregroundColor(service.isBookmarked
+                    ? Color.yellow
+                    : AdaptiveColor.textTertiary.resolve(for: colorScheme))
+        }
+        .buttonStyle(.plain)
+        .onHover { h in
+            if h { NSCursor.pointingHand.push() } else { NSCursor.pop() }
+        }
+        .help(service.isBookmarked ? "Remove bookmark" : "Bookmark")
+    }
+
     // MARK: - Editing Card
 
     private var editingCard: some View {
@@ -168,6 +190,17 @@ struct RunningServiceCard: View {
                 withAnimation(DS.Motion.easeOut) { isEditing = true }
             }) {
                 Label("Rename", systemImage: "pencil")
+            }
+
+            Divider()
+
+            Button(action: {
+                viewModel.toggleBookmark(port: service.port)
+            }) {
+                Label(
+                    service.isBookmarked ? "Remove Bookmark" : "Bookmark",
+                    systemImage: service.isBookmarked ? "star.slash" : "star"
+                )
             }
 
             Divider()

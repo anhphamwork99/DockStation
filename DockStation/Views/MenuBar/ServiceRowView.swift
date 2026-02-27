@@ -31,6 +31,13 @@ struct ServiceRowView: View {
             // Status dot
             StatusDot(isRunning: true)
 
+            // Bookmark indicator (v1.2 BOOK-01)
+            if service.isBookmarked {
+                Image(systemName: "star.fill")
+                    .font(.system(size: 8))
+                    .foregroundColor(.yellow)
+            }
+
             // Service info
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: DS.Spacing.xs) {
@@ -124,6 +131,15 @@ struct ServiceRowView: View {
                 NSPasteboard.general.setString("localhost:\(service.port)", forType: .string)
             }) {
                 Label("Copy Address", systemImage: "doc.on.doc")
+            }
+
+            Button(action: {
+                viewModel.toggleBookmark(port: service.port)
+            }) {
+                Label(
+                    service.isBookmarked ? "Remove Bookmark" : "Bookmark",
+                    systemImage: service.isBookmarked ? "star.slash" : "star"
+                )
             }
 
             Divider()

@@ -56,9 +56,17 @@ import Observation
         }
     }
 
-    /// v1.1: Services grouped by category for dashboard (SI-01)
+    /// v1.2: Services grouped by category, bookmarked first within each (BOOK-02)
     var groupedServices: [ServiceCategory: [ServiceInfo]] {
-        Dictionary(grouping: services, by: \.category)
+        let grouped = Dictionary(grouping: services, by: \.category)
+        return grouped.mapValues { services in
+            services.sorted { a, b in
+                if a.isBookmarked != b.isBookmarked {
+                    return a.isBookmarked  // bookmarked first
+                }
+                return false  // preserve scan order
+            }
+        }
     }
 
     /// Computed port range from Settings values
@@ -178,6 +186,19 @@ import Observation
         }
 
         return events
+    }
+
+    // MARK: - Bookmarks (v1.2 BOOK-01)
+
+    /// Toggle bookmark state for a service
+    func toggleBookmark(port: Int) {
+        Task {
+            await ServiceRegistry.shared.toggleBookmark(port: port)
+            // Update local state immediately for responsive UI
+            if let idx = services.firstIndex(where: { $0.port == port }) {
+                services[idx].isBookmarked.toggle()
+            }
+        }
     }
 
     // MARK: - Actions
