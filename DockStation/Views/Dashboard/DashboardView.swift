@@ -46,7 +46,7 @@ struct DashboardView: View {
     private var dashboardHeader: some View {
         HStack {
             VStack(alignment: .leading, spacing: DS.Spacing.xs) {
-                Text("Dashboard")
+                Text("Dock Station")
                     .font(.system(size: 20, weight: .semibold))
                     .foregroundColor(AdaptiveColor.textPrimary.resolve(for: colorScheme))
                     .tracking(-0.3)

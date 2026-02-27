@@ -3,8 +3,8 @@ import SwiftUI
 /// Service icon with status dot overlay (v1.2 ICON-03)
 ///
 /// Resolution priority:
-/// 1. Bundled icon (matched by ServiceIconResolver)
-/// 2. Cached favicon (for port-based web services, fetched by FaviconFetcher)
+/// 1. Cached favicon (for port-based web services, fetched by FaviconFetcher)
+/// 2. Bundled icon (matched by ServiceIconResolver)
 /// 3. SF Symbol fallback (per category)
 ///
 /// Usage:
@@ -39,17 +39,17 @@ struct ServiceIconView: View {
 
     @ViewBuilder
     private var iconContent: some View {
-        if let bundledName = ServiceIconResolver.iconName(for: service) {
-            // Tier 1: Bundled icon from Asset Catalog
-            Image(bundledName)
-                .resizable()
-                .aspectRatio(contentMode: .fit)
-        } else if let favicon = faviconImage {
-            // Tier 2: Cached favicon from localhost
+        if let favicon = faviconImage {
+            // Tier 1: Cached favicon from localhost (highest priority)
             Image(nsImage: favicon)
                 .resizable()
                 .aspectRatio(contentMode: .fit)
                 .clipShape(RoundedRectangle(cornerRadius: 3))
+        } else if let bundledName = ServiceIconResolver.iconName(for: service) {
+            // Tier 2: Bundled icon from Asset Catalog
+            Image(bundledName)
+                .resizable()
+                .aspectRatio(contentMode: .fit)
         } else {
             // Tier 3: SF Symbol fallback
             Image(systemName: ServiceIconResolver.fallbackSymbol(for: service.category))
@@ -79,10 +79,9 @@ struct ServiceIconView: View {
 
     private func loadFavicon() async {
         // Only fetch favicon for port-based services (not MCP, port > 0)
-        // AND only when no bundled icon matched (avoid unnecessary network calls)
+        // Favicon is now highest priority — always attempt fetch
         guard !service.isMCPService,
-              service.port > 0,
-              ServiceIconResolver.iconName(for: service) == nil else {
+              service.port > 0 else {
             return
         }
 

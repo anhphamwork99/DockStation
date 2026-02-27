@@ -4,15 +4,14 @@ import SwiftUI
 ///
 /// Layout:
 /// ┌─────────────────────────────┐
-/// │ Dock Station                │ ← Header
+/// │ Dock Station           ⚙    │ ← Header + Settings
 /// │ 3 services running          │ ← Status
 /// ├─────────────────────────────┤
-/// │ ● My Cool App      :3000   │ ← Service rows
-/// │ ● API Server        :8080   │
-/// │ ● Database          :5432   │
-/// │ ○ Old App        [Restart]  │ ← Recently stopped
+/// │ ● Pinned App 1     :3000   │ ← Pinned services only
+/// │ ● Pinned App 2     :8080   │
+/// │ ● Pinned App 3     :5432   │
 /// ├─────────────────────────────┤
-/// │  ⚙ Settings    Dashboard ↗  │ ← Footer
+/// │ ✕ Quit          Dashboard ↗ │ ← Footer
 /// └─────────────────────────────┘
 struct MenuBarView: View {
     var viewModel: ServiceListViewModel
@@ -26,8 +25,8 @@ struct MenuBarView: View {
             // MARK: - Header
             header
 
-            // MARK: - Service List
-            if viewModel.services.isEmpty && viewModel.killedServices.isEmpty {
+            // MARK: - Service List (pinned services only)
+            if pinnedServices.isEmpty {
                 emptyState
             } else {
                 serviceList
@@ -40,18 +39,43 @@ struct MenuBarView: View {
         .background(AdaptiveColor.background.resolve(for: colorScheme))
     }
 
+    // MARK: - Pinned Services
+
+    private var pinnedServices: [ServiceInfo] {
+        viewModel.services.filter { $0.isBookmarked }
+    }
+
     // MARK: - Header
 
     private var header: some View {
-        VStack(alignment: .leading, spacing: DS.Spacing.xs) {
-            Text("Dock Station")
-                .font(.system(size: DS.Font.lg, weight: .semibold))
-                .foregroundColor(AdaptiveColor.textPrimary.resolve(for: colorScheme))
-                .tracking(-0.3)
+        HStack(alignment: .top) {
+            VStack(alignment: .leading, spacing: DS.Spacing.xs) {
+                Text("Dock Station")
+                    .font(.system(size: DS.Font.lg, weight: .semibold))
+                    .foregroundColor(AdaptiveColor.textPrimary.resolve(for: colorScheme))
+                    .tracking(-0.3)
 
-            Text(viewModel.statusText)
-                .font(.system(size: DS.Font.sm))
-                .foregroundColor(AdaptiveColor.textSecondary.resolve(for: colorScheme))
+                Text(viewModel.statusText)
+                    .font(.system(size: DS.Font.sm))
+                    .foregroundColor(AdaptiveColor.textSecondary.resolve(for: colorScheme))
+            }
+
+            Spacer()
+
+            // Settings (top-right)
+            SettingsLink {
+                Image(systemName: "gearshape")
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundColor(AdaptiveColor.textSecondary.resolve(for: colorScheme))
+                    .frame(width: 28, height: 28)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .onHover { hovering in
+                if hovering { NSCursor.pointingHand.push() }
+                else { NSCursor.pop() }
+            }
+            .help("Settings")
         }
         .padding(.horizontal, DS.Spacing.lg)
         .padding(.top, DS.Spacing.xl)
@@ -63,37 +87,13 @@ struct MenuBarView: View {
     private var serviceList: some View {
         ScrollView {
             LazyVStack(spacing: 2) {
-                // Running services
-                ForEach(viewModel.services) { service in
+                // Pinned services only
+                ForEach(pinnedServices) { service in
                     ServiceRowView(
                         service: service,
                         isConfirmingStop: viewModel.confirmingStop?.id == service.id,
                         viewModel: viewModel
                     )
-                }
-
-                // Recently killed services (restart section)
-                if !viewModel.killedServices.isEmpty {
-                    Divider()
-                        .padding(.horizontal, DS.Spacing.md)
-                        .padding(.vertical, DS.Spacing.xs)
-
-                    HStack {
-                        Text("Recently Stopped")
-                            .font(.system(size: DS.Font.xs, weight: .medium))
-                            .foregroundColor(AdaptiveColor.textTertiary.resolve(for: colorScheme))
-                            .textCase(.uppercase)
-                            .tracking(0.5)
-                        Spacer()
-                    }
-                    .padding(.horizontal, DS.Spacing.lg)
-
-                    ForEach(Array(viewModel.killedServices.values), id: \.port) { captured in
-                        KilledServiceRow(
-                            captured: captured,
-                            viewModel: viewModel
-                        )
-                    }
                 }
             }
             .padding(.horizontal, DS.Spacing.sm)
@@ -105,15 +105,15 @@ struct MenuBarView: View {
 
     private var emptyState: some View {
         VStack(spacing: DS.Spacing.md) {
-            Image(systemName: "antenna.radiowaves.left.and.right")
+            Image(systemName: "pin")
                 .font(.system(size: 24, weight: .light))
                 .foregroundColor(AdaptiveColor.textTertiary.resolve(for: colorScheme))
 
-            Text("No services detected")
+            Text("No pinned services")
                 .font(.system(size: DS.Font.base))
                 .foregroundColor(AdaptiveColor.textSecondary.resolve(for: colorScheme))
 
-            Text("Start a dev server to see it here")
+            Text("Pin a service from Dashboard to see it here")
                 .font(.system(size: DS.Font.xs))
                 .foregroundColor(AdaptiveColor.textTertiary.resolve(for: colorScheme))
         }
@@ -125,15 +125,13 @@ struct MenuBarView: View {
 
     private var footer: some View {
         HStack {
-            // Settings link
-            SettingsLink {
-                HStack(spacing: DS.Spacing.xs) {
-                    Image(systemName: "gear")
-                        .font(.system(size: 11))
-                    Text("Settings")
-                        .font(.system(size: DS.Font.sm))
-                }
-                .foregroundColor(AdaptiveColor.textTertiary.resolve(for: colorScheme))
+            // Quit button (bottom-left, BG-03: essential for background-mode app)
+            Button(action: {
+                NSApplication.shared.terminate(nil)
+            }) {
+                Text("Quit")
+                    .font(.system(size: DS.Font.sm))
+                    .foregroundColor(AdaptiveColor.textTertiary.resolve(for: colorScheme))
             }
             .buttonStyle(.plain)
             .onHover { hovering in
@@ -143,7 +141,7 @@ struct MenuBarView: View {
 
             Spacer()
 
-            // Dashboard link
+            // Dashboard link (bottom-right)
             Button(action: {
                 dismiss()  // Close MenuBar popover
                 openWindow(id: "dashboard")
@@ -158,20 +156,6 @@ struct MenuBarView: View {
                         RoundedRectangle(cornerRadius: DS.Radius.md)
                             .fill(AdaptiveColor.surface.resolve(for: colorScheme))
                     )
-            }
-            .buttonStyle(.plain)
-            .onHover { hovering in
-                if hovering { NSCursor.pointingHand.push() }
-                else { NSCursor.pop() }
-            }
-
-            // Quit button (BG-03: essential for background-mode app)
-            Button(action: {
-                NSApplication.shared.terminate(nil)
-            }) {
-                Text("Quit")
-                    .font(.system(size: DS.Font.sm))
-                    .foregroundColor(AdaptiveColor.textTertiary.resolve(for: colorScheme))
             }
             .buttonStyle(.plain)
             .onHover { hovering in

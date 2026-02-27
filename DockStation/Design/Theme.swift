@@ -78,7 +78,7 @@ enum DS {
     // MARK: - Popover Dimensions
     enum Layout {
         static let popoverWidth: CGFloat = 320
-        static let popoverMaxHeight: CGFloat = 420
+        static let popoverMaxHeight: CGFloat = 480
         static let dashboardMinWidth: CGFloat = 600
         static let dashboardMinHeight: CGFloat = 400
     }

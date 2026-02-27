@@ -3,7 +3,7 @@ import AppKit
 /// Service Icon Resolver (v1.2 ICON-01)
 ///
 /// Maps a ServiceInfo to the best available bundled icon.
-/// Priority: bundled asset → (favicon handled by FaviconFetcher) → SF Symbol fallback
+/// Priority: favicon (FaviconFetcher) → bundled asset → SF Symbol fallback
 ///
 /// Used by ServiceIconView to determine which icon to display.
 struct ServiceIconResolver {
