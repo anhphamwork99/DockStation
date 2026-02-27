@@ -240,7 +240,8 @@ enum ProcessController {
         return await restartInTerminal(command: captured.command, workingDir: captured.workingDir)
     }
 
-    /// Opens Terminal.app with the given command. Uses login shell for full env.
+    /// Opens Terminal.app with the given command. Uses a temp script file
+    /// to avoid multi-layer escaping issues (shell → AppleScript → Terminal).
     static func restartInTerminal(command: String, workingDir: String?) async -> RestartResult {
         // Validate working directory if provided
         if let dir = workingDir {
@@ -250,22 +251,35 @@ enum ProcessController {
             }
         }
 
-        // Build the shell command — cd to dir first if available
-        let shellCommand: String
+        // Write a temp script with the exact command
+        // This avoids all escaping issues
+        let scriptDir = FileManager.default.temporaryDirectory
+        let scriptFile = scriptDir.appendingPathComponent("dockstation-restart-\(UUID().uuidString.prefix(8)).sh")
+
+        var scriptContent = "#!/bin/zsh\n"
+        scriptContent += "# DockStation restart script (auto-generated, safe to delete)\n"
         if let dir = workingDir {
-            shellCommand = "cd \(escapeForShell(dir)) && \(command)"
-        } else {
-            shellCommand = command
+            scriptContent += "cd \"\(dir)\"\n"
+        }
+        scriptContent += "\(command)\n"
+
+        do {
+            try scriptContent.write(to: scriptFile, atomically: true, encoding: .utf8)
+            // Make executable
+            try FileManager.default.setAttributes(
+                [.posixPermissions: 0o755],
+                ofItemAtPath: scriptFile.path
+            )
+        } catch {
+            print("[ProcessController] Failed to write restart script: \(error)")
+            return .failed(.terminalLaunchFailed("Could not create restart script"))
         }
 
-        // Wrap in login shell for full env (nvm, rbenv, pyenv, etc.)
-        let terminalCommand = "/bin/zsh -l -c '\(escapeForSingleQuoteShell(shellCommand))'"
-
-        // Build AppleScript to launch in Terminal.app
+        // Build AppleScript to run the script in Terminal.app
         let script = """
         tell application "Terminal"
             activate
-            do script "\(escapeForAppleScript(terminalCommand))"
+            do script "\(scriptFile.path)"
         end tell
         """
 
@@ -282,7 +296,12 @@ enum ProcessController {
             return .failed(.terminalLaunchFailed(msg))
         }
 
-        print("[ProcessController] Launched in Terminal: \(command)")
+        // Clean up script after a delay (give Terminal time to read it)
+        DispatchQueue.global().asyncAfter(deadline: .now() + 5) {
+            try? FileManager.default.removeItem(at: scriptFile)
+        }
+
+        print("[ProcessController] Launched in Terminal via script: \(command)")
         return .success
     }
 

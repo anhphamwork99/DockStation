@@ -121,6 +121,7 @@ struct StoppedServiceCard: View {
             )
         }
         .buttonStyle(.plain)
+        .help(label)
         .onHover { h in
             if h { NSCursor.pointingHand.push() } else { NSCursor.pop() }
         }

@@ -234,8 +234,8 @@ struct RunningServiceCard: View {
                         viewModel.toggleBookmark(for: service)
                     }) {
                         Label(
-                            service.isBookmarked ? "Remove Bookmark" : "Bookmark",
-                            systemImage: service.isBookmarked ? "star.slash" : "star"
+                            service.isBookmarked ? "Unpin" : "Pin",
+                            systemImage: service.isBookmarked ? "pin.slash" : "pin"
                         )
                     }
                 }

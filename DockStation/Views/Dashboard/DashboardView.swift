@@ -129,6 +129,7 @@ struct DashboardView: View {
                         }
                     }
                     .padding(.horizontal, DS.Spacing.lg)
+                    .padding(.top, DS.Spacing.md)
                     .padding(.bottom, DS.Spacing.xl)
                 }
             }
