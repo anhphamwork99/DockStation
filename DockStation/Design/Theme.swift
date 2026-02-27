@@ -114,6 +114,12 @@ enum DS {
         static let stoppedOpacity: Double = 1.0      // No opacity penalty (de-emphasize via color only)
         static let gap: CGFloat = 4                  // DS.Spacing.xs between cards
     }
+
+    // MARK: - v1.2 Status Colors
+    enum Status {
+        static let running = Color(red: 0.30, green: 0.75, blue: 0.40) // #4DBF66 — green
+        static let stopped = Color(red: 0.60, green: 0.60, blue: 0.62) // #98989D — gray
+    }
 }
 
 // MARK: - Adaptive Color Helper

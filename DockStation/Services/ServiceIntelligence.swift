@@ -62,6 +62,9 @@ actor ServiceIntelligence {
 
     private func filterSystemProcesses(_ services: [ServiceInfo]) -> [ServiceInfo] {
         services.filter { service in
+            // NEVER filter MCP services — they're explicitly configured (v1.2 MCP)
+            if service.isMCPService { return true }
+
             // NEVER filter Docker processes — they expose user container ports
             let isDocker = service.processName.lowercased().contains("docker") ||
                            service.command.lowercased().contains("docker") ||
@@ -104,7 +107,10 @@ actor ServiceIntelligence {
 
     private func categorize(_ services: [ServiceInfo]) -> [ServiceInfo] {
         services.map { var s = $0
-            s.category = detectCategory(s)
+            // MCP services already categorized by MCPMonitor (v1.2)
+            if !s.isMCPService {
+                s.category = detectCategory(s)
+            }
             return s
         }
     }
@@ -170,6 +176,12 @@ actor ServiceIntelligence {
     private func resolveNames(_ services: [ServiceInfo]) async -> [ServiceInfo] {
         var result: [ServiceInfo] = []
         for var service in services {
+            // MCP services: name already set by MCPMonitor (v1.2)
+            if service.isMCPService {
+                result.append(service)
+                continue
+            }
+
             // Priority 1-2: Registry lookup
             if let entry = await registry.getName(port: service.port) {
                 service.displayName = entry.name
@@ -352,6 +364,10 @@ actor ServiceIntelligence {
     /// Extract project path for display
     private func extractProjectPaths(_ services: [ServiceInfo]) -> [ServiceInfo] {
         services.map { var s = $0
+            // MCP services: no project path needed — command shown as subtitle (v1.2)
+            if s.isMCPService {
+                return s
+            }
             if s.category == .docker {
                 // Docker: show container image instead of Docker.app path
                 s.projectPath = resolveDockerImage(s) ?? "Docker container"

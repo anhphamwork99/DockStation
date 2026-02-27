@@ -28,8 +28,8 @@ struct ServiceRowView: View {
 
     private var serviceRow: some View {
         HStack(alignment: .center, spacing: DS.Spacing.md) {
-            // Status dot
-            StatusDot(isRunning: true)
+            // Status dot (MCP: running if pid > 0)
+            StatusDot(isRunning: !service.isMCPService || service.pid > 0)
 
             // Bookmark indicator (v1.2 BOOK-01)
             if service.isBookmarked {
@@ -47,39 +47,56 @@ struct ServiceRowView: View {
                         .foregroundColor(AdaptiveColor.textPrimary.resolve(for: colorScheme))
                         .lineLimit(1)
 
-                    // Port badge
-                    Text(service.portDisplay)
-                        .font(.system(size: DS.Font.xs).monospacedDigit())
-                        .foregroundColor(DS.Brand.coral)
+                    // Port badge (hide for MCP — no port)
+                    if !service.isMCPService {
+                        Text(service.portDisplay)
+                            .font(.system(size: DS.Font.xs).monospacedDigit())
+                            .foregroundColor(DS.Brand.coral)
+                    } else if service.isDisabledMCP {
+                        Text("disabled")
+                            .font(.system(size: DS.Font.xs, weight: .medium))
+                            .foregroundColor(AdaptiveColor.textTertiary.resolve(for: colorScheme))
+                            .opacity(0.5)
+                    }
                 }
 
-                // Meta info: project path or process name · CPU · RAM · uptime
+                // Meta info: MCP shows command, port-based shows path + metrics
                 HStack(spacing: DS.Spacing.xs) {
-                    Text(service.projectPath ?? service.processName)
-                        .font(.system(size: DS.Font.xs))
-                        .foregroundColor(AdaptiveColor.textTertiary.resolve(for: colorScheme))
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-
-                    if let cpu = service.cpuUsage {
-                        metricDot
-                        Text("\(Int(cpu))%")
-                            .font(.system(size: DS.Font.xs).monospacedDigit())
-                            .foregroundColor(cpuColor(cpu))
-                    }
-
-                    if let mem = service.memoryMB {
-                        metricDot
-                        Text("\(Int(mem))MB")
-                            .font(.system(size: DS.Font.xs).monospacedDigit())
+                    if service.isMCPService {
+                        // MCP: show full command as subtitle
+                        Text(service.command)
+                            .font(.system(size: DS.Font.xs))
                             .foregroundColor(AdaptiveColor.textTertiary.resolve(for: colorScheme))
-                    }
-
-                    if let uptime = service.uptimeDisplay {
-                        metricDot
-                        Text(uptime)
-                            .font(.system(size: DS.Font.xs).monospacedDigit())
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                    } else {
+                        // Port-based: project path + CPU/RAM/uptime
+                        Text(service.projectPath ?? service.processName)
+                            .font(.system(size: DS.Font.xs))
                             .foregroundColor(AdaptiveColor.textTertiary.resolve(for: colorScheme))
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+
+                        if let cpu = service.cpuUsage {
+                            metricDot
+                            Text("\(Int(cpu))%")
+                                .font(.system(size: DS.Font.xs).monospacedDigit())
+                                .foregroundColor(cpuColor(cpu))
+                        }
+
+                        if let mem = service.memoryMB {
+                            metricDot
+                            Text("\(Int(mem))MB")
+                                .font(.system(size: DS.Font.xs).monospacedDigit())
+                                .foregroundColor(AdaptiveColor.textTertiary.resolve(for: colorScheme))
+                        }
+
+                        if let uptime = service.uptimeDisplay {
+                            metricDot
+                            Text(uptime)
+                                .font(.system(size: DS.Font.xs).monospacedDigit())
+                                .foregroundColor(AdaptiveColor.textTertiary.resolve(for: colorScheme))
+                        }
                     }
                 }
                 .lineLimit(1)
@@ -103,51 +120,76 @@ struct ServiceRowView: View {
         )
         .contentShape(Rectangle())
         .onTapGesture {
-            // Primary action: open in browser
-            viewModel.openInBrowser(service)
+            // Primary action: open in browser (not for MCP)
+            if !service.isMCPService {
+                viewModel.openInBrowser(service)
+            }
         }
         .onHover { hovering in
             withAnimation(DS.Motion.easeOut) {
                 isHovering = hovering
             }
-            if hovering {
-                NSCursor.pointingHand.push()
-            } else {
-                NSCursor.pop()
+            // No pointing hand for MCP (no click action)
+            if !service.isMCPService {
+                if hovering {
+                    NSCursor.pointingHand.push()
+                } else {
+                    NSCursor.pop()
+                }
             }
         }
+        // v1.2 MCP: dimmed for disabled
+        .opacity(service.isDisabledMCP ? 0.5 : 1.0)
     }
 
     // MARK: - More Menu (⋯)
 
     private var moreMenu: some View {
         Menu {
-            Button(action: { viewModel.openInBrowser(service) }) {
-                Label("Open in Browser", systemImage: "safari")
-            }
+            if service.isMCPService {
+                // v1.2 MCP menu: bookmark + info only
+                if !service.isDisabledMCP {
+                    Button(action: {
+                        viewModel.toggleBookmark(port: service.port)
+                    }) {
+                        Label(
+                            service.isBookmarked ? "Remove Bookmark" : "Bookmark",
+                            systemImage: service.isBookmarked ? "star.slash" : "star"
+                        )
+                    }
+                }
 
-            Button(action: {
-                NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString("localhost:\(service.port)", forType: .string)
-            }) {
-                Label("Copy Address", systemImage: "doc.on.doc")
-            }
+                Divider()
+                Text("Server: \(service.mcpServerName ?? "Unknown")")
+            } else {
+                // Standard port-based menu
+                Button(action: { viewModel.openInBrowser(service) }) {
+                    Label("Open in Browser", systemImage: "safari")
+                }
 
-            Button(action: {
-                viewModel.toggleBookmark(port: service.port)
-            }) {
-                Label(
-                    service.isBookmarked ? "Remove Bookmark" : "Bookmark",
-                    systemImage: service.isBookmarked ? "star.slash" : "star"
-                )
-            }
+                Button(action: {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString("localhost:\(service.port)", forType: .string)
+                }) {
+                    Label("Copy Address", systemImage: "doc.on.doc")
+                }
 
-            Divider()
+                Button(action: {
+                    viewModel.toggleBookmark(port: service.port)
+                }) {
+                    Label(
+                        service.isBookmarked ? "Remove Bookmark" : "Bookmark",
+                        systemImage: service.isBookmarked ? "star.slash" : "star"
+                    )
+                }
 
-            Button(role: .destructive, action: {
-                viewModel.requestStop(service)
-            }) {
-                Label("Stop Process", systemImage: "stop.fill")
+                Divider()
+
+                Button(role: .destructive, action: {
+                    viewModel.requestStop(service)
+                }) {
+                    Label("Stop Process", systemImage: "stop.fill")
+                }
             }
         } label: {
             Image(systemName: "ellipsis")

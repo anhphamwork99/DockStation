@@ -9,7 +9,7 @@ struct DashboardView: View {
     @Environment(\.colorScheme) var colorScheme
 
     @State private var activeTab: DashboardTab = .running
-    @State private var expandedCategories: Set<ServiceCategory> = [.devServer, .tools, .unknown]
+    @State private var expandedCategories: Set<ServiceCategory> = [.devServer, .mcp, .tools, .unknown]
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {

@@ -32,21 +32,25 @@ struct RunningServiceCard: View {
 
     private var normalCard: some View {
         HStack(alignment: .center, spacing: DS.Spacing.sm) {
-            // Status dot
-            StatusDot(isRunning: true)
+            // Status dot (MCP: running if pid > 0)
+            StatusDot(isRunning: !service.isMCPService || service.pid > 0)
 
-            // Bookmark star (v1.2 BOOK-01)
-            bookmarkStar
+            // Bookmark star (v1.2 BOOK-01) — hide for disabled MCP
+            if !service.isDisabledMCP {
+                bookmarkStar
+            }
 
             // Left content: Name + Path
             VStack(alignment: .leading, spacing: 6) {
-                // Name (click to rename)
+                // Name (click to rename — not for MCP)
                 Text(service.friendlyName)
                     .font(.system(size: DS.Font.base, weight: .medium))
                     .foregroundColor(AdaptiveColor.textPrimary.resolve(for: colorScheme))
                     .lineLimit(1)
                     .onTapGesture {
-                        withAnimation(DS.Motion.easeOut) { isEditing = true }
+                        if !service.isMCPService {
+                            withAnimation(DS.Motion.easeOut) { isEditing = true }
+                        }
                     }
 
                 Text(service.projectPath ?? service.command)
@@ -58,23 +62,28 @@ struct RunningServiceCard: View {
 
             Spacer(minLength: DS.Spacing.lg)
 
-            // Right column: Port + Metrics (right-aligned vertically)
-            VStack(alignment: .trailing, spacing: 6) {
-                // Port badge (coral, prominent)
-                Text(service.portDisplay)
-                    .font(.system(size: DS.Font.sm, weight: .medium).monospacedDigit())
-                    .foregroundColor(DS.Brand.coral)
+            // Right column: Port + Metrics or MCP Status Badge
+            if service.isMCPService {
+                // v1.2 MCP card variant: status badge instead of port+metrics
+                mcpStatusBadge
+            } else {
+                VStack(alignment: .trailing, spacing: 6) {
+                    // Port badge (coral, prominent)
+                    Text(service.portDisplay)
+                        .font(.system(size: DS.Font.sm, weight: .medium).monospacedDigit())
+                        .foregroundColor(DS.Brand.coral)
 
-                // Metrics cluster
-                HStack(spacing: 6) {
-                    if let cpu = service.cpuUsage {
-                        metricsText("CPU \(Int(cpu))%")
-                    }
-                    if let mem = service.memoryMB {
-                        metricsText("\(Int(mem))MB")
-                    }
-                    if let uptime = service.uptimeDisplay {
-                        metricsText(uptime)
+                    // Metrics cluster
+                    HStack(spacing: 6) {
+                        if let cpu = service.cpuUsage {
+                            metricsText("CPU \(Int(cpu))%")
+                        }
+                        if let mem = service.memoryMB {
+                            metricsText("\(Int(mem))MB")
+                        }
+                        if let uptime = service.uptimeDisplay {
+                            metricsText(uptime)
+                        }
                     }
                 }
             }
@@ -94,12 +103,20 @@ struct RunningServiceCard: View {
         )
         .contentShape(Rectangle())
         .onTapGesture {
-            viewModel.openInBrowser(service)
+            // MCP services: no browser to open (v1.2)
+            if !service.isMCPService {
+                viewModel.openInBrowser(service)
+            }
         }
         .onHover { hovering in
             withAnimation(DS.Motion.easeOut) { isHovering = hovering }
-            if hovering { NSCursor.pointingHand.push() } else { NSCursor.pop() }
+            // No pointing hand for MCP (no click action)
+            if !service.isMCPService {
+                if hovering { NSCursor.pointingHand.push() } else { NSCursor.pop() }
+            }
         }
+        // v1.2 MCP: dimmed opacity for disabled servers
+        .opacity(service.isDisabledMCP ? 0.5 : 1.0)
         .alert("Stop \(service.friendlyName)?", isPresented: $showStopAlert) {
             Button("Cancel", role: .cancel) { }
             Button("Stop", role: .destructive) {
@@ -116,6 +133,25 @@ struct RunningServiceCard: View {
         Text(text)
             .font(.system(size: DS.Font.xs).monospacedDigit())
             .foregroundColor(AdaptiveColor.textTertiary.resolve(for: colorScheme))
+    }
+
+    // MARK: - MCP Status Badge (v1.2)
+
+    @ViewBuilder
+    private var mcpStatusBadge: some View {
+        if service.isDisabledMCP {
+            Text("disabled")
+                .font(.system(size: DS.Font.xs, weight: .medium))
+                .foregroundColor(AdaptiveColor.textTertiary.resolve(for: colorScheme))
+        } else if service.pid > 0 {
+            Text("running")
+                .font(.system(size: DS.Font.xs, weight: .medium))
+                .foregroundColor(DS.Status.running)
+        } else {
+            Text("stopped")
+                .font(.system(size: DS.Font.xs, weight: .medium))
+                .foregroundColor(AdaptiveColor.textTertiary.resolve(for: colorScheme))
+        }
     }
 
     // MARK: - Bookmark Star (v1.2 BOOK-01)
@@ -173,46 +209,68 @@ struct RunningServiceCard: View {
 
     private var moreMenu: some View {
         Menu {
-            Button(action: { viewModel.openInBrowser(service) }) {
-                Label("Open in Browser", systemImage: "safari")
-            }
+            if service.isMCPService {
+                // v1.2 MCP-specific menu: bookmark + info only
+                if !service.isDisabledMCP {
+                    Button(action: {
+                        viewModel.toggleBookmark(port: service.port)
+                    }) {
+                        Label(
+                            service.isBookmarked ? "Remove Bookmark" : "Bookmark",
+                            systemImage: service.isBookmarked ? "star.slash" : "star"
+                        )
+                    }
+                    Divider()
+                }
 
-            Button(action: {
-                NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString("localhost:\(service.port)", forType: .string)
-            }) {
-                Label("Copy Address", systemImage: "doc.on.doc")
-            }
+                Text("Server: \(service.mcpServerName ?? "Unknown")")
+                Text("Command: \(service.command)")
+                if service.pid > 0 {
+                    Text("PID: \(service.pid)")
+                }
+            } else {
+                // Standard port-based service menu
+                Button(action: { viewModel.openInBrowser(service) }) {
+                    Label("Open in Browser", systemImage: "safari")
+                }
 
-            Divider()
+                Button(action: {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString("localhost:\(service.port)", forType: .string)
+                }) {
+                    Label("Copy Address", systemImage: "doc.on.doc")
+                }
 
-            Button(action: {
-                withAnimation(DS.Motion.easeOut) { isEditing = true }
-            }) {
-                Label("Rename", systemImage: "pencil")
-            }
+                Divider()
 
-            Divider()
+                Button(action: {
+                    withAnimation(DS.Motion.easeOut) { isEditing = true }
+                }) {
+                    Label("Rename", systemImage: "pencil")
+                }
 
-            Button(action: {
-                viewModel.toggleBookmark(port: service.port)
-            }) {
-                Label(
-                    service.isBookmarked ? "Remove Bookmark" : "Bookmark",
-                    systemImage: service.isBookmarked ? "star.slash" : "star"
-                )
-            }
+                Divider()
 
-            Divider()
+                Button(action: {
+                    viewModel.toggleBookmark(port: service.port)
+                }) {
+                    Label(
+                        service.isBookmarked ? "Remove Bookmark" : "Bookmark",
+                        systemImage: service.isBookmarked ? "star.slash" : "star"
+                    )
+                }
 
-            Text("PID: \(service.pid)")
+                Divider()
 
-            Divider()
+                Text("PID: \(service.pid)")
 
-            Button(role: .destructive, action: {
-                showStopAlert = true
-            }) {
-                Label("Stop Process", systemImage: "stop.fill")
+                Divider()
+
+                Button(role: .destructive, action: {
+                    showStopAlert = true
+                }) {
+                    Label("Stop Process", systemImage: "stop.fill")
+                }
             }
         } label: {
             Image(systemName: "ellipsis")

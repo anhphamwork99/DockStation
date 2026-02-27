@@ -38,9 +38,14 @@ import Observation
     private let scanner = PortScanner()
     private let monitor = ProcessMonitor()
     private let intelligence = ServiceIntelligence()
+    private let mcpMonitor = MCPMonitor()
     nonisolated(unsafe) private var scanTask: Task<Void, Never>?
     private var previousServices: [ServiceInfo] = []
     private var hasCompletedInitialScan = false
+
+    // v1.2 MCP: Poll MCP config every ~30s (not every 3s scan cycle)
+    private var mcpScanCounter: Int = 0
+    private var cachedMCPServices: [ServiceInfo] = []
 
     // MARK: - Computed
 
@@ -122,8 +127,19 @@ import Observation
         // Step 1: Scan ports
         let scannedServices = await scanner.scan(portRange: activePortRange)
 
-        // Step 2: Enrich with CPU/RAM/uptime monitoring
-        let enrichedServices = await monitor.monitor(services: scannedServices)
+        // Step 1.5: MCP Server scan — every ~30s or on first scan (v1.2 MCP-01, MCP-05)
+        mcpScanCounter += 1
+        let mcpScanInterval = max(1, Int(30.0 / scanInterval))  // ~30s based on scan interval
+        let mcpConfigChanged = await mcpMonitor.hasConfigChanged()
+        let shouldScanMCP = mcpScanCounter >= mcpScanInterval || !hasCompletedInitialScan || mcpConfigChanged
+        if shouldScanMCP {
+            mcpScanCounter = 0
+            cachedMCPServices = await mcpMonitor.scan()
+        }
+
+        // Step 2: Merge MCP + port services, then enrich with CPU/RAM/uptime
+        let allServices = scannedServices + cachedMCPServices
+        let enrichedServices = await monitor.monitor(services: allServices)
 
         // Step 3: Service Intelligence pipeline (v1.1)
         // Filter system processes → categorize → resolve friendly names
