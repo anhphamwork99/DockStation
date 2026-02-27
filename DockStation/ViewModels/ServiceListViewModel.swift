@@ -25,6 +25,17 @@ import Observation
     var killedServices: [Int: ProcessController.CapturedCommand] = [:]
     // Key = port number (PID changes after restart)
 
+    /// v1.2 RESTART-05: Active restart operations tracked by port
+    var restartingPorts: [Int: RestartState] = [:]
+
+    /// v1.2 RESTART-05: State machine for restart operations
+    enum RestartState {
+        case stopping       // SIGTERM sent, waiting for port release
+        case launching      // Opening Terminal.app
+        case completed      // Done — will be cleared after 3s
+        case failed(String) // Error message
+    }
+
     // MARK: - Settings (persisted via @AppStorage)
 
     @ObservationIgnored @AppStorage("portFilterEnabled") var portFilterEnabled = false
@@ -280,20 +291,127 @@ import Observation
         await performScan()
     }
 
-    /// Restart a previously killed service (non-Docker)
+    /// v1.2 RESTART-01: Restart a running non-Docker service via Terminal.app
+    /// Full flow: capture → kill → wait port → Terminal.app launch
+    func restartServiceInTerminal(_ service: ServiceInfo) async {
+        let port = service.port
+
+        // Guard: not Docker, not MCP, not already restarting
+        guard service.category != .docker,
+              !service.isMCPService,
+              restartingPorts[port] == nil else { return }
+
+        // Step 1: Capture command BEFORE kill
+        guard let captured = ProcessController.captureCommand(
+            pid: service.pid,
+            processName: service.processName,
+            port: service.port
+        ) else {
+            withAnimation(DS.Motion.easeOut) {
+                restartingPorts[port] = .failed("Could not capture command")
+            }
+            return
+        }
+
+        // Step 2: Kill (SIGTERM → SIGKILL) — RESTART-03
+        withAnimation(DS.Motion.easeOut) {
+            restartingPorts[port] = .stopping
+        }
+        let killed = await ProcessController.kill(pid: service.pid)
+        guard killed else {
+            withAnimation(DS.Motion.easeOut) {
+                restartingPorts[port] = .failed("Could not stop process")
+            }
+            return
+        }
+
+        // Step 3: Wait for port release (5s timeout)
+        let released = await ProcessController.waitForPortRelease(port: port)
+        if !released {
+            print("[ViewModel] Port \(port) still bound, attempting restart anyway")
+        }
+
+        // Remove from running list (next scan confirms)
+        withAnimation(DS.Motion.easeOut) {
+            services.removeAll { $0.port == port }
+        }
+
+        // Step 4: Launch in Terminal (RESTART-02, RESTART-04)
+        withAnimation(DS.Motion.easeOut) {
+            restartingPorts[port] = .launching
+        }
+        let result = await ProcessController.restartInTerminal(captured: captured)
+
+        switch result {
+        case .success:
+            withAnimation(DS.Motion.easeOut) {
+                restartingPorts[port] = .completed
+                killedServices[port] = nil
+            }
+            // Auto-clear completed state after 3s
+            Task {
+                try? await Task.sleep(for: .seconds(3))
+                await MainActor.run {
+                    if case .completed = restartingPorts[port] {
+                        withAnimation(DS.Motion.easeOut) {
+                            restartingPorts[port] = nil
+                        }
+                    }
+                }
+            }
+        case .failed(let error):
+            withAnimation(DS.Motion.easeOut) {
+                restartingPorts[port] = .failed(error.localizedDescription)
+            }
+        }
+
+        // Step 5: Refresh scan to pick up new process
+        await performScan()
+    }
+
+    /// Restart a previously killed service via Terminal.app (Stopped tab)
     func restartService(port: Int) {
         guard let captured = killedServices[port] else { return }
 
-        let success = ProcessController.restart(captured: captured)
-        if success {
+        Task {
             withAnimation(DS.Motion.easeOut) {
-                killedServices[port] = nil
+                restartingPorts[port] = .launching
             }
-            // Trigger scan after brief delay to pick up restarted service
-            Task {
-                try? await Task.sleep(for: .seconds(1))
-                await performScan()
+
+            let result = await ProcessController.restartInTerminal(captured: captured)
+
+            switch result {
+            case .success:
+                withAnimation(DS.Motion.easeOut) {
+                    killedServices[port] = nil
+                    restartingPorts[port] = .completed
+                }
+                // Auto-clear after 3s
+                Task {
+                    try? await Task.sleep(for: .seconds(3))
+                    await MainActor.run {
+                        if case .completed = restartingPorts[port] {
+                            withAnimation(DS.Motion.easeOut) {
+                                restartingPorts[port] = nil
+                            }
+                        }
+                    }
+                }
+            case .failed(let error):
+                withAnimation(DS.Motion.easeOut) {
+                    restartingPorts[port] = .failed(error.localizedDescription)
+                }
             }
+
+            try? await Task.sleep(for: .seconds(1))
+            await performScan()
+        }
+    }
+
+    /// Dismiss restart error state for a port (RESTART-06)
+    func dismissRestartError(port: Int) {
+        withAnimation(DS.Motion.easeOut) {
+            restartingPorts[port] = nil
         }
     }
 
