@@ -1,6 +1,6 @@
 import Foundation
 
-/// Represents a single service listening on a TCP port
+/// Represents a single service listening on a TCP port (or an MCP server, v1.2)
 struct ServiceInfo: Identifiable, Equatable {
     let id: UUID = UUID()
     let port: Int
@@ -23,6 +23,11 @@ struct ServiceInfo: Identifiable, Equatable {
 
     // MARK: - v1.2 Bookmarks
     var isBookmarked: Bool = false    // Populated by ServiceIntelligence from registry
+
+    // MARK: - v1.2 MCP Monitoring (MCP-01, MCP-04)
+    var isMCPService: Bool = false       // True for MCP services (port=0, config-based)
+    var mcpServerName: String?           // Config key (e.g., "docker-mcp-gateway")
+    var isDisabledMCP: Bool = false      // True if disabled:true in MCP config
 
     // MARK: - Derived
 
@@ -56,7 +61,11 @@ struct ServiceInfo: Identifiable, Equatable {
     }
 
     static func == (lhs: ServiceInfo, rhs: ServiceInfo) -> Bool {
-        lhs.port == rhs.port && lhs.pid == rhs.pid
+        // MCP services identified by server name (no port)
+        if lhs.isMCPService && rhs.isMCPService {
+            return lhs.mcpServerName == rhs.mcpServerName
+        }
+        return lhs.port == rhs.port && lhs.pid == rhs.pid
     }
 }
 
