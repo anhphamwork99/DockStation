@@ -13,11 +13,14 @@ struct DockStationApp: App {
     @Environment(\.openWindow) private var openWindow
 
     init() {
-        // Request notification permission on launch
-        NotificationService.shared.requestPermission()
+        // Defer NSApp calls — NSApp is nil during App.init() in SwiftUI lifecycle
+        DispatchQueue.main.async {
+            // Always show Dock icon (Dashboard is the primary surface)
+            NSApp?.setActivationPolicy(.regular)
 
-        // Always show Dock icon (Dashboard is the primary surface)
-        NSApp.setActivationPolicy(.regular)
+            // Request notification permission on launch
+            NotificationService.shared.requestPermission()
+        }
     }
 
     var body: some Scene {
