@@ -258,3 +258,51 @@ struct RefreshButton: View {
         }
     }
 }
+
+/// Copy JSON button with checkmark feedback (v1.2 EXPORT-01, EXPORT-04)
+struct CopyJSONButton: View {
+    let action: () -> Void
+    @Environment(\.colorScheme) var colorScheme
+    @State private var isHovering = false
+    @State private var showCheck = false
+
+    var body: some View {
+        Button(action: {
+            action()
+            // Flash checkmark feedback (EXPORT-04)
+            withAnimation(.easeOut(duration: 0.2)) { showCheck = true }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
+                withAnimation(.easeIn(duration: 0.2)) { showCheck = false }
+            }
+        }) {
+            ZStack {
+                Image(systemName: "doc.on.clipboard")
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundColor(isHovering
+                        ? AdaptiveColor.textPrimary.resolve(for: colorScheme)
+                        : AdaptiveColor.textSecondary.resolve(for: colorScheme))
+                    .opacity(showCheck ? 0 : 1)
+
+                Image(systemName: "checkmark")
+                    .font(.system(size: 12, weight: .bold))
+                    .foregroundColor(.green)
+                    .opacity(showCheck ? 1 : 0)
+                    .scaleEffect(showCheck ? 1 : 0.5)
+            }
+            .frame(width: 30, height: 30)
+            .background(
+                RoundedRectangle(cornerRadius: DS.Radius.sm)
+                    .fill(isHovering
+                        ? AdaptiveColor.surfaceHover.resolve(for: colorScheme)
+                        : .clear)
+            )
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { h in
+            isHovering = h
+            if h { NSCursor.pointingHand.push() } else { NSCursor.pop() }
+        }
+        .help("Copy all services as JSON")
+    }
+}

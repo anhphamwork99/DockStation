@@ -56,6 +56,14 @@ struct DashboardView: View {
             Spacer()
 
             HStack(spacing: DS.Spacing.xs) {
+                // Copy All as JSON (v1.2 EXPORT-01)
+                CopyJSONButton {
+                    if let json = ServiceInfo.toJSON(services: viewModel.services) {
+                        NSPasteboard.general.clearContents()
+                        NSPasteboard.general.setString(json, forType: .string)
+                    }
+                }
+
                 // Refresh button with scanning feedback
                 RefreshButton(isScanning: viewModel.isScanning) {
                     viewModel.refreshNow()

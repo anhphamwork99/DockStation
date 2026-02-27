@@ -67,6 +67,69 @@ struct ServiceInfo: Identifiable, Equatable {
         }
         return lhs.port == rhs.port && lhs.pid == rhs.pid
     }
+
+    // MARK: - v1.2 JSON Export (EXPORT-03)
+
+    /// Produce AI-friendly JSON dictionary with all enriched data
+    func toJSONDict() -> [String: Any] {
+        var dict: [String: Any] = [
+            "name": friendlyName,
+            "processName": processName,
+            "command": command,
+            "category": category.rawValue,
+            "isBookmarked": isBookmarked,
+        ]
+
+        // Port-based service data
+        if !isMCPService {
+            dict["port"] = port
+            dict["pid"] = Int(pid)
+            dict["url"] = localURL?.absoluteString ?? ""
+        }
+
+        // Metrics (only if available)
+        if let cpu = cpuUsage { dict["cpuPercent"] = round(cpu * 10) / 10 }
+        if let mem = memoryMB { dict["memoryMB"] = round(mem * 10) / 10 }
+        if let uptime = uptimeDisplay { dict["uptime"] = uptime }
+
+        // Path
+        if let path = projectPath { dict["projectPath"] = path }
+
+        // MCP data
+        if isMCPService {
+            dict["type"] = "mcp"
+            dict["mcpServerName"] = mcpServerName ?? ""
+            dict["status"] = isDisabledMCP ? "disabled" : (pid > 0 ? "running" : "stopped")
+        } else {
+            dict["type"] = "port"
+            dict["status"] = "running"
+        }
+
+        return dict
+    }
+
+    /// Serialize single service to JSON string
+    func toJSON(prettyPrint: Bool = true) -> String? {
+        let options: JSONSerialization.WritingOptions = prettyPrint
+            ? [.prettyPrinted, .sortedKeys]
+            : [.sortedKeys]
+        guard let data = try? JSONSerialization.data(
+            withJSONObject: toJSONDict(), options: options
+        ) else { return nil }
+        return String(data: data, encoding: .utf8)
+    }
+
+    /// Serialize array of services to JSON string
+    static func toJSON(services: [ServiceInfo], prettyPrint: Bool = true) -> String? {
+        let dicts = services.map { $0.toJSONDict() }
+        let options: JSONSerialization.WritingOptions = prettyPrint
+            ? [.prettyPrinted, .sortedKeys]
+            : [.sortedKeys]
+        guard let data = try? JSONSerialization.data(
+            withJSONObject: dicts, options: options
+        ) else { return nil }
+        return String(data: data, encoding: .utf8)
+    }
 }
 
 /// Service status for diff detection

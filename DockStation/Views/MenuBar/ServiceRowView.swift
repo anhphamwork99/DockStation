@@ -159,6 +159,16 @@ struct ServiceRowView: View {
                     }
                 }
 
+                // v1.2 EXPORT-02
+                Button(action: {
+                    if let json = service.toJSON() {
+                        NSPasteboard.general.clearContents()
+                        NSPasteboard.general.setString(json, forType: .string)
+                    }
+                }) {
+                    Label("Copy as JSON", systemImage: "curlybraces")
+                }
+
                 Divider()
                 Text("Server: \(service.mcpServerName ?? "Unknown")")
             } else {
@@ -172,6 +182,16 @@ struct ServiceRowView: View {
                     NSPasteboard.general.setString("localhost:\(service.port)", forType: .string)
                 }) {
                     Label("Copy Address", systemImage: "doc.on.doc")
+                }
+
+                // v1.2 EXPORT-02
+                Button(action: {
+                    if let json = service.toJSON() {
+                        NSPasteboard.general.clearContents()
+                        NSPasteboard.general.setString(json, forType: .string)
+                    }
+                }) {
+                    Label("Copy as JSON", systemImage: "curlybraces")
                 }
 
                 Button(action: {
