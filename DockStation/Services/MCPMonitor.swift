@@ -118,9 +118,13 @@ actor MCPMonitor {
 
         do {
             try process.run()
+
+            // IMPORTANT: Read pipe BEFORE waitUntilExit() to avoid deadlock.
+            // `ps -eo pid,args` can output >64KB (the pipe buffer size).
+            // If we waitUntilExit() first, the child blocks writing to a full pipe → deadlock.
+            let data = pipe.fileHandleForReading.readDataToEndOfFile()
             process.waitUntilExit()
 
-            let data = pipe.fileHandleForReading.readDataToEndOfFile()
             guard let output = String(data: data, encoding: .utf8) else { return [] }
 
             return parseProcessList(output)
