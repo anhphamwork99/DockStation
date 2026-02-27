@@ -31,12 +31,7 @@ struct ServiceRowView: View {
             // Service icon with status dot (v1.2 ICON-03)
             ServiceIconView(service: service, size: DS.Icon.menuBarSize)
 
-            // Bookmark indicator (v1.2 BOOK-01)
-            if service.isBookmarked {
-                Image(systemName: "star.fill")
-                    .font(.system(size: 8))
-                    .foregroundColor(.yellow)
-            }
+
 
             // Service info
             VStack(alignment: .leading, spacing: 2) {
@@ -129,14 +124,6 @@ struct ServiceRowView: View {
             withAnimation(DS.Motion.easeOut) {
                 isHovering = hovering
             }
-            // No pointing hand for MCP (no click action)
-            if !service.isMCPService {
-                if hovering {
-                    NSCursor.pointingHand.push()
-                } else {
-                    NSCursor.pop()
-                }
-            }
         }
         // v1.2 MCP: dimmed for disabled
         .opacity(service.isDisabledMCP ? 0.5 : 1.0)
@@ -153,8 +140,8 @@ struct ServiceRowView: View {
                         viewModel.toggleBookmark(for: service)
                     }) {
                         Label(
-                            service.isBookmarked ? "Remove Bookmark" : "Bookmark",
-                            systemImage: service.isBookmarked ? "star.slash" : "star"
+                            service.isBookmarked ? "Unpin" : "Pin",
+                            systemImage: service.isBookmarked ? "pin.slash" : "pin"
                         )
                     }
                 }
@@ -198,8 +185,8 @@ struct ServiceRowView: View {
                     viewModel.toggleBookmark(for: service)
                 }) {
                     Label(
-                        service.isBookmarked ? "Remove Bookmark" : "Bookmark",
-                        systemImage: service.isBookmarked ? "star.slash" : "star"
+                        service.isBookmarked ? "Unpin" : "Pin",
+                        systemImage: service.isBookmarked ? "pin.slash" : "pin"
                     )
                 }
 
@@ -212,11 +199,7 @@ struct ServiceRowView: View {
                 }
             }
         } label: {
-            Image(systemName: "ellipsis")
-                .font(.system(size: 12, weight: .medium))
-                .foregroundColor(AdaptiveColor.textTertiary.resolve(for: colorScheme))
-                .frame(width: 24, height: 24)
-                .contentShape(Rectangle())
+            MoreMenuLabel()
         }
         .menuStyle(.borderlessButton)
         .menuIndicator(.hidden)

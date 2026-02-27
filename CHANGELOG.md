@@ -2,6 +2,24 @@
 
 All notable changes to Dock Station will be documented in this file.
 
+## [v1.3.0] — 2026-02-27
+
+### 🎨 Visual Refresh & Appearance
+
+#### New Features
+- **New App Icon** — Redesigned 3D-style icon with high contrast, optimized for macOS squircle mask across all sizes (16×16 to 512×512@2x)
+- **Appearance Mode** — Choose between System, Light, or Dark theme in Settings; preference persists across launches
+- **Accent Color** — Brand coral (#FF6B4A) set as system accent color for consistent tinting across controls
+
+#### Improvements
+- **Pin instead of Bookmark** — Renamed "Bookmark" to "Pin/Unpin" with pin icon for clearer semantics
+- **Shared MoreMenuLabel** — Extracted reusable ellipsis menu button with hover highlight effect, used across ServiceRowView and RunningServiceCard
+- **Cursor Behavior Cleanup** — Removed redundant `NSCursor` push/pop calls from service rows and cards for smoother interaction
+- **Settings Layout** — Added theme picker to Appearance section; updated version display to v1.2; increased Settings window height for new controls
+- **App Launch** — Respects saved Dock icon preference and appearance mode on startup instead of forcing Dock visibility
+
+---
+
 ## [v1.2.0] — 2026-02-27
 
 ### 🚀 Power User Experience

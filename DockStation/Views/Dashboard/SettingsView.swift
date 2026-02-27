@@ -6,7 +6,7 @@ import SwiftUI
 /// 1. Port Range Filter — configure which ports to show
 /// 2. Scan Interval — how often to check for changes
 /// 3. Notifications — toggle notification delivery
-/// 4. Appearance — Dock icon visibility
+/// 4. Appearance — theme mode + Dock icon visibility
 /// 5. About — app info
 struct SettingsView: View {
     @AppStorage("portFilterEnabled") private var portFilterEnabled = false
@@ -15,6 +15,7 @@ struct SettingsView: View {
     @AppStorage("scanInterval") private var scanInterval: Double = 3.0
     @AppStorage("notificationsEnabled") private var notificationsEnabled = true
     @AppStorage("showDockIcon") private var showDockIcon = false
+    @AppStorage("appearanceMode") private var appearanceMode: AppearanceMode = .system
 
     var body: some View {
         Form {
@@ -91,16 +92,29 @@ struct SettingsView: View {
             }
 
             // MARK: - Appearance
-            GroupBox(label: Label("Appearance", systemImage: "dock.rectangle")) {
-                VStack(alignment: .leading, spacing: DS.Spacing.sm) {
+            GroupBox(label: Label("Appearance", systemImage: "paintbrush")) {
+                VStack(alignment: .leading, spacing: DS.Spacing.md) {
+                    // Theme mode picker
+                    Picker("Theme", selection: $appearanceMode) {
+                        ForEach(AppearanceMode.allCases) { mode in
+                            Text(mode.displayName).tag(mode)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                    .onChange(of: appearanceMode) { _, newValue in
+                        newValue.apply()
+                    }
+
+                    Divider()
+
+                    // Dock icon toggle
                     Toggle("Show Dock Icon", isOn: $showDockIcon)
                         .onChange(of: showDockIcon) { _, newValue in
                             if newValue {
-                                // P3 mitigation: switch policy FIRST, then activate
                                 NSApp.setActivationPolicy(.regular)
                                 NSApp.activate(ignoringOtherApps: true)
                             } else {
-                                // P3 mitigation: close windows before switching to .accessory
+                                // Close windows before switching to .accessory
                                 NSApp.windows
                                     .filter { $0.title != "Item-0" } // Keep MenuBarExtra
                                     .forEach { $0.close() }
@@ -122,7 +136,7 @@ struct SettingsView: View {
                         Text("Dock Station")
                             .font(.system(size: DS.Font.base, weight: .semibold))
                         Spacer()
-                        Text("v1.0")
+                        Text("v1.2")
                             .font(.system(size: DS.Font.sm))
                             .foregroundColor(.secondary)
                     }
@@ -135,7 +149,11 @@ struct SettingsView: View {
             }
         }
         .formStyle(.grouped)
-        .frame(width: 420, height: 520)
+        .frame(width: 420, height: 560)
+        .onAppear {
+            // Apply saved appearance on settings open
+            appearanceMode.apply()
+        }
     }
 
     // MARK: - Helpers
@@ -150,3 +168,33 @@ struct SettingsView: View {
         .tint(portMin == min && portMax == max ? DS.Brand.coral : nil)
     }
 }
+
+// MARK: - Appearance Mode
+
+enum AppearanceMode: String, CaseIterable, Identifiable {
+    case system
+    case light
+    case dark
+
+    var id: String { rawValue }
+
+    var displayName: String {
+        switch self {
+        case .system: return "System"
+        case .light: return "Light"
+        case .dark: return "Dark"
+        }
+    }
+
+    func apply() {
+        switch self {
+        case .system:
+            NSApp.appearance = nil // Follow system
+        case .light:
+            NSApp.appearance = NSAppearance(named: .aqua)
+        case .dark:
+            NSApp.appearance = NSAppearance(named: .darkAqua)
+        }
+    }
+}
+

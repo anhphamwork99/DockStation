@@ -313,3 +313,29 @@ struct CopyJSONButton: View {
         .help("Copy all services as JSON")
     }
 }
+
+/// Shared ⋯ menu label with hover state (used by ServiceRowView + RunningServiceCard)
+struct MoreMenuLabel: View {
+    @Environment(\.colorScheme) var colorScheme
+    @State private var isHovering = false
+
+    var body: some View {
+        Image(systemName: "ellipsis")
+            .font(.system(size: 12, weight: .medium))
+            .foregroundColor(isHovering
+                ? AdaptiveColor.textPrimary.resolve(for: colorScheme)
+                : AdaptiveColor.textTertiary.resolve(for: colorScheme))
+            .frame(width: 24, height: 24)
+            .background(
+                RoundedRectangle(cornerRadius: DS.Radius.sm)
+                    .fill(isHovering
+                        ? AdaptiveColor.surfaceHover.resolve(for: colorScheme)
+                        : .clear)
+            )
+            .contentShape(Rectangle())
+            .onHover { h in
+                isHovering = h
+                if h { NSCursor.pointingHand.push() } else { NSCursor.pop() }
+            }
+    }
+}

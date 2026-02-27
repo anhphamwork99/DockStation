@@ -15,8 +15,15 @@ struct DockStationApp: App {
     init() {
         // Defer NSApp calls — NSApp is nil during App.init() in SwiftUI lifecycle
         DispatchQueue.main.async {
-            // Always show Dock icon (Dashboard is the primary surface)
-            NSApp?.setActivationPolicy(.regular)
+            // Read saved Dock icon preference (default: false = menu bar only)
+            let showDock = UserDefaults.standard.bool(forKey: "showDockIcon")
+            NSApp?.setActivationPolicy(showDock ? .regular : .accessory)
+
+            // Apply saved appearance (Light/Dark/System)
+            let modeRaw = UserDefaults.standard.string(forKey: "appearanceMode") ?? "system"
+            if let mode = AppearanceMode(rawValue: modeRaw) {
+                mode.apply()
+            }
 
             // Request notification permission on launch
             NotificationService.shared.requestPermission()

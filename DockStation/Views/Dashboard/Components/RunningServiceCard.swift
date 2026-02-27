@@ -146,10 +146,6 @@ struct RunningServiceCard: View {
         }
         .onHover { hovering in
             withAnimation(DS.Motion.easeOut) { isHovering = hovering }
-            // No pointing hand for MCP (no click action)
-            if !service.isMCPService {
-                if hovering { NSCursor.pointingHand.push() } else { NSCursor.pop() }
-            }
         }
         // v1.2 MCP: dimmed opacity for disabled servers
         .opacity(service.isDisabledMCP ? 0.5 : 1.0)
@@ -321,18 +317,11 @@ struct RunningServiceCard: View {
                 .disabled(isRestarting)
             }
         } label: {
-            Image(systemName: "ellipsis")
-                .font(.system(size: 12, weight: .medium))
-                .foregroundColor(AdaptiveColor.textTertiary.resolve(for: colorScheme))
-                .frame(width: 24, height: 24)
-                .contentShape(Rectangle())
+            MoreMenuLabel()
         }
         .menuStyle(.borderlessButton)
         .menuIndicator(.hidden)
         .fixedSize()
-        .onHover { hovering in
-            if hovering { NSCursor.arrow.push() } else { NSCursor.pop() }
-        }
         .help("Actions")
     }
 }
