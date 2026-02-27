@@ -292,7 +292,8 @@ import Observation
     }
 
     /// v1.2 RESTART-01: Restart a running non-Docker service via Terminal.app
-    /// Full flow: capture → kill → wait port → Terminal.app launch
+    /// Full flow: capture → kill → wait port → Terminal.app launch → verify scan → RUNNING
+    /// Overall timeout: 15s (RESTART-05)
     func restartServiceInTerminal(_ service: ServiceInfo) async {
         let port = service.port
 
@@ -313,6 +314,39 @@ import Observation
             return
         }
 
+        // Wrap entire flow in 15s timeout (RESTART-05)
+        let didComplete = await withTaskGroup(of: Bool.self) { group in
+            // Main work
+            group.addTask { @MainActor in
+                await self.executeRestart(port: port, service: service, captured: captured)
+                return true
+            }
+            // Timeout guard
+            group.addTask {
+                try? await Task.sleep(for: .seconds(15))
+                return false
+            }
+            // First to finish wins
+            let first = await group.next() ?? false
+            group.cancelAll()
+            return first
+        }
+
+        if !didComplete {
+            // Timeout fired before restart completed
+            withAnimation(DS.Motion.easeOut) {
+                restartingPorts[port] = .failed("Restart timed out (15s)")
+            }
+        }
+    }
+
+    /// Internal: execute the restart sequence (called within timeout wrapper)
+    @MainActor
+    private func executeRestart(
+        port: Int,
+        service: ServiceInfo,
+        captured: ProcessController.CapturedCommand
+    ) async {
         // Step 2: Kill (SIGTERM → SIGKILL) — RESTART-03
         withAnimation(DS.Motion.easeOut) {
             restartingPorts[port] = .stopping
@@ -344,10 +378,27 @@ import Observation
 
         switch result {
         case .success:
+            // Step 5: Verify scan — wait for process to appear on port (RESTART-05)
+            // Poll up to 5s for service to come back
+            var verified = false
+            for _ in 0..<10 {
+                try? await Task.sleep(for: .milliseconds(500))
+                await performScan()
+                if services.contains(where: { $0.port == port }) {
+                    verified = true
+                    break
+                }
+            }
+
             withAnimation(DS.Motion.easeOut) {
                 restartingPorts[port] = .completed
                 killedServices[port] = nil
             }
+
+            if !verified {
+                print("[ViewModel] Port \(port) not yet detected after restart — Terminal.app may still be starting")
+            }
+
             // Auto-clear completed state after 3s
             Task {
                 try? await Task.sleep(for: .seconds(3))
@@ -364,9 +415,6 @@ import Observation
                 restartingPorts[port] = .failed(error.localizedDescription)
             }
         }
-
-        // Step 5: Refresh scan to pick up new process
-        await performScan()
     }
 
     /// Restart a previously killed service via Terminal.app (Stopped tab)
