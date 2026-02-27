@@ -158,7 +158,7 @@ struct RunningServiceCard: View {
 
     private var bookmarkStar: some View {
         Button(action: {
-            viewModel.toggleBookmark(port: service.port)
+            viewModel.toggleBookmark(for: service)
         }) {
             Image(systemName: service.isBookmarked ? "star.fill" : "star")
                 .font(.system(size: 11))
@@ -213,7 +213,7 @@ struct RunningServiceCard: View {
                 // v1.2 MCP-specific menu: bookmark + info only
                 if !service.isDisabledMCP {
                     Button(action: {
-                        viewModel.toggleBookmark(port: service.port)
+                        viewModel.toggleBookmark(for: service)
                     }) {
                         Label(
                             service.isBookmarked ? "Remove Bookmark" : "Bookmark",
@@ -273,7 +273,7 @@ struct RunningServiceCard: View {
                 Divider()
 
                 Button(action: {
-                    viewModel.toggleBookmark(port: service.port)
+                    viewModel.toggleBookmark(for: service)
                 }) {
                     Label(
                         service.isBookmarked ? "Remove Bookmark" : "Bookmark",

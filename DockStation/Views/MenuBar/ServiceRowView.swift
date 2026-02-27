@@ -150,7 +150,7 @@ struct ServiceRowView: View {
                 // v1.2 MCP menu: bookmark + info only
                 if !service.isDisabledMCP {
                     Button(action: {
-                        viewModel.toggleBookmark(port: service.port)
+                        viewModel.toggleBookmark(for: service)
                     }) {
                         Label(
                             service.isBookmarked ? "Remove Bookmark" : "Bookmark",
@@ -195,7 +195,7 @@ struct ServiceRowView: View {
                 }
 
                 Button(action: {
-                    viewModel.toggleBookmark(port: service.port)
+                    viewModel.toggleBookmark(for: service)
                 }) {
                     Label(
                         service.isBookmarked ? "Remove Bookmark" : "Bookmark",

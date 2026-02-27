@@ -206,14 +206,21 @@ import Observation
 
     // MARK: - Bookmarks (v1.2 BOOK-01)
 
-    /// Toggle bookmark state for a service
-    func toggleBookmark(port: Int) {
+    /// Toggle bookmark state for a service (uses serviceKey for MCP support)
+    func toggleBookmark(for service: ServiceInfo) {
         Task {
-            await ServiceRegistry.shared.toggleBookmark(port: port)
+            await ServiceRegistry.shared.toggleBookmark(key: service.serviceKey)
             // Update local state immediately for responsive UI
-            if let idx = services.firstIndex(where: { $0.port == port }) {
+            if let idx = services.firstIndex(where: { $0.serviceKey == service.serviceKey }) {
                 services[idx].isBookmarked.toggle()
             }
+        }
+    }
+
+    /// Legacy port-based toggle (for non-MCP callers)
+    func toggleBookmark(port: Int) {
+        if let service = services.first(where: { $0.port == port && !$0.isMCPService }) {
+            toggleBookmark(for: service)
         }
     }
 

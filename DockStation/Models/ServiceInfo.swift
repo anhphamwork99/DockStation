@@ -48,6 +48,15 @@ struct ServiceInfo: Identifiable, Equatable {
         ":\(port)"
     }
 
+    /// Unique key for registry operations (bookmarks, naming)
+    /// MCP services: "mcp:{serverName}"  Port services: "{port}"
+    var serviceKey: String {
+        if isMCPService, let name = mcpServerName {
+            return "mcp:\(name)"
+        }
+        return String(port)
+    }
+
     /// Uptime display (if startTime available)
     var uptimeDisplay: String? {
         guard let start = startTime else { return nil }

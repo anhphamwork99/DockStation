@@ -442,7 +442,7 @@ actor ServiceIntelligence {
     private func loadBookmarkState(_ services: [ServiceInfo]) async -> [ServiceInfo] {
         var result: [ServiceInfo] = []
         for var service in services {
-            service.isBookmarked = await registry.isBookmarked(port: service.port)
+            service.isBookmarked = await registry.isBookmarked(key: service.serviceKey)
             result.append(service)
         }
         return result

@@ -94,12 +94,9 @@ actor ServiceRegistry {
         cache = nil
     }
 
-    // MARK: - Bookmarks (v1.2 BOOK-01, BOOK-03)
-
-    /// Toggle bookmark state for a port
-    func toggleBookmark(port: Int) {
+    /// Toggle bookmark state for a service by its unique key
+    func toggleBookmark(key: String) {
         var registry = load()
-        let key = String(port)
         if var entry = registry.services[key] {
             entry.isBookmarked = !(entry.isBookmarked ?? false)
             entry.updatedAt = Date()
@@ -117,10 +114,20 @@ actor ServiceRegistry {
         persist(registry)
     }
 
-    /// Check if a port is bookmarked
-    func isBookmarked(port: Int) -> Bool {
+    /// Check if a service is bookmarked by its unique key
+    func isBookmarked(key: String) -> Bool {
         let registry = load()
-        return registry.services[String(port)]?.isBookmarked ?? false
+        return registry.services[key]?.isBookmarked ?? false
+    }
+
+    /// Legacy port-based bookmark toggle (delegates to key-based)
+    func toggleBookmark(port: Int) {
+        toggleBookmark(key: String(port))
+    }
+
+    /// Legacy port-based bookmark check (delegates to key-based)
+    func isBookmarked(port: Int) -> Bool {
+        isBookmarked(key: String(port))
     }
 
     /// Write to disk

@@ -179,11 +179,26 @@ actor MCPMonitor {
         case "npx":
             // npx resolves to node at runtime
             // Match by the package name (first non-flag arg)
-            guard let packageName = args.first(where: { !$0.hasPrefix("-") }) else {
+            guard let rawPackage = args.first(where: { !$0.hasPrefix("-") }) else {
                 return false
             }
-            // Package name appears in process args (e.g., "node .../server-sequential-thinking/...")
-            return procLower.contains(packageName.lowercased())
+            // Strip version tag: "@_davideast/stitch-mcp@latest" → "@_davideast/stitch-mcp"
+            let packageWithoutVersion = rawPackage.replacingOccurrences(
+                of: #"@[\w\.\-\*\^~>=<]+$"#,
+                with: "",
+                options: .regularExpression
+            )
+            // First try full package name (works for npm exec output)
+            if procLower.contains(packageWithoutVersion.lowercased()) {
+                return true
+            }
+            // Then try basename only: "@_davideast/stitch-mcp" → "stitch-mcp"
+            // (works for resolved node binary paths)
+            if let lastSlash = packageWithoutVersion.lastIndex(of: "/") {
+                let basename = String(packageWithoutVersion[packageWithoutVersion.index(after: lastSlash)...])
+                return procLower.contains(basename.lowercased())
+            }
+            return false
 
         case "docker":
             // Docker commands: match all relevant args
