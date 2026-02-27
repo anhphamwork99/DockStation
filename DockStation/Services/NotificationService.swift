@@ -68,6 +68,16 @@ class NotificationService: NSObject, UNUserNotificationCenterDelegate {
         deliver(content, identifier: "conflict-\(port)-\(UUID().uuidString.prefix(8))")
     }
 
+    /// One-time notice: app is running in background mode (BG-04)
+    func sendBackgroundModeNotice() {
+        let content = UNMutableNotificationContent()
+        content.title = "DockStation is running"
+        content.body = "Find DockStation in your menu bar. It runs in the background without a Dock icon."
+        content.sound = .default
+
+        deliver(content, identifier: "background-mode-notice")
+    }
+
     // MARK: - Delegate
 
     /// Handle notification tap → open service in browser

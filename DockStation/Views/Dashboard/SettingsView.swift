@@ -6,13 +6,15 @@ import SwiftUI
 /// 1. Port Range Filter — configure which ports to show
 /// 2. Scan Interval — how often to check for changes
 /// 3. Notifications — toggle notification delivery
-/// 4. About — app info
+/// 4. Appearance — Dock icon visibility
+/// 5. About — app info
 struct SettingsView: View {
     @AppStorage("portFilterEnabled") private var portFilterEnabled = false
     @AppStorage("portMin") private var portMin = 3000
     @AppStorage("portMax") private var portMax = 9999
     @AppStorage("scanInterval") private var scanInterval: Double = 3.0
     @AppStorage("notificationsEnabled") private var notificationsEnabled = true
+    @AppStorage("showDockIcon") private var showDockIcon = false
 
     var body: some View {
         Form {
@@ -77,6 +79,31 @@ struct SettingsView: View {
                     Toggle("Enable notifications", isOn: $notificationsEnabled)
 
                     Text("Get notified when services start, stop, or conflict.")
+                        .font(.system(size: DS.Font.xs))
+                        .foregroundColor(.secondary)
+                }
+                .padding(DS.Spacing.sm)
+            }
+
+            // MARK: - Appearance
+            GroupBox(label: Label("Appearance", systemImage: "dock.rectangle")) {
+                VStack(alignment: .leading, spacing: DS.Spacing.sm) {
+                    Toggle("Show Dock Icon", isOn: $showDockIcon)
+                        .onChange(of: showDockIcon) { _, newValue in
+                            if newValue {
+                                // P3 mitigation: switch policy FIRST, then activate
+                                NSApp.setActivationPolicy(.regular)
+                                NSApp.activate(ignoringOtherApps: true)
+                            } else {
+                                // P3 mitigation: close windows before switching to .accessory
+                                NSApp.windows
+                                    .filter { $0.title != "Item-0" } // Keep MenuBarExtra
+                                    .forEach { $0.close() }
+                                NSApp.setActivationPolicy(.accessory)
+                            }
+                        }
+
+                    Text("When off, DockStation runs as a menu bar utility only.")
                         .font(.system(size: DS.Font.xs))
                         .foregroundColor(.secondary)
                 }

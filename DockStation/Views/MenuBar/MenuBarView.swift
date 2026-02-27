@@ -160,6 +160,20 @@ struct MenuBarView: View {
                 if hovering { NSCursor.pointingHand.push() }
                 else { NSCursor.pop() }
             }
+
+            // Quit button (BG-03: essential for background-mode app)
+            Button(action: {
+                NSApplication.shared.terminate(nil)
+            }) {
+                Text("Quit")
+                    .font(.system(size: DS.Font.sm))
+                    .foregroundColor(AdaptiveColor.textTertiary.resolve(for: colorScheme))
+            }
+            .buttonStyle(.plain)
+            .onHover { hovering in
+                if hovering { NSCursor.pointingHand.push() }
+                else { NSCursor.pop() }
+            }
         }
         .padding(.horizontal, DS.Spacing.lg)
         .padding(.vertical, DS.Spacing.lg)
