@@ -1,6 +1,33 @@
 import Foundation
 import AppKit
 
+/// Result of a Terminal.app restart attempt
+enum RestartResult {
+    case success
+    case failed(RestartError)
+}
+
+/// Errors that can occur during restart
+enum RestartError: LocalizedError {
+    case portStillBound
+    case terminalLaunchFailed(String)
+    case processNotFound
+    case workingDirMissing(String)
+
+    var errorDescription: String? {
+        switch self {
+        case .portStillBound:
+            return "Port is still in use after stopping"
+        case .terminalLaunchFailed(let detail):
+            return "Could not open Terminal: \(detail)"
+        case .processNotFound:
+            return "Process not found"
+        case .workingDirMissing(let path):
+            return "Directory not found: \(path)"
+        }
+    }
+}
+
 /// Controls processes: kill, restart, and open in browser
 ///
 /// Kill strategy:
@@ -8,10 +35,12 @@ import AppKit
 /// 2. Wait 2 seconds
 /// 3. If still alive, send SIGKILL (force kill)
 ///
-/// Restart strategy:
+/// Restart strategy (v1.2):
 /// 1. Capture full command + working directory BEFORE kill
-/// 2. After kill, user can request restart
-/// 3. Re-launch via /bin/zsh -c "original command"
+/// 2. Kill process gracefully (SIGTERM → SIGKILL)
+/// 3. Wait for port release
+/// 4. Open Terminal.app with original command via NSAppleScript
+/// 5. Login shell (/bin/zsh -l -c) ensures shell env (nvm, rbenv, etc.)
 enum ProcessController {
 
     /// Captured command info for restart/display on stopped tab
@@ -100,6 +129,7 @@ enum ProcessController {
         process.arguments = ["stop", containerName]
         process.standardOutput = pipe
         process.standardError = pipe
+        process.terminationHandler = { _ in } // Prevent zombie (P1)
 
         do {
             try process.run()
@@ -130,6 +160,7 @@ enum ProcessController {
         process.arguments = ["start", name]
         process.standardOutput = FileHandle.nullDevice
         process.standardError = FileHandle.nullDevice
+        process.terminationHandler = { _ in } // Prevent zombie (P1)
 
         do {
             try process.run()
@@ -200,40 +231,124 @@ enum ProcessController {
         return nil
     }
 
-    // MARK: - Restart
+    // MARK: - Restart via Terminal.app (v1.2 RESTART-02)
 
-    /// Restarts a previously captured command
-    /// Uses /bin/zsh -l -c to handle complex commands (npm, pipes, etc.)
-    /// Login shell (-l) ensures PATH contains node/npm/python/etc.
-    /// Fire-and-forget: does NOT wait for the command to exit
-    @discardableResult
-    static func restart(captured: CapturedCommand) -> Bool {
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/bin/zsh")
-        // -l = login shell (loads ~/.zshrc for PATH)
-        // -c = execute command string
-        process.arguments = ["-l", "-c", captured.command]
+    /// Restarts a captured command by opening Terminal.app via AppleScript.
+    /// Login shell (/bin/zsh -l -c) ensures nvm, rbenv, pyenv, Homebrew PATH loaded.
+    /// User sees the process output in a real Terminal window.
+    static func restartInTerminal(captured: CapturedCommand) async -> RestartResult {
+        return await restartInTerminal(command: captured.command, workingDir: captured.workingDir)
+    }
 
-        // Set working directory if available
-        if let dir = captured.workingDir {
-            process.currentDirectoryURL = URL(fileURLWithPath: dir)
+    /// Opens Terminal.app with the given command. Uses login shell for full env.
+    static func restartInTerminal(command: String, workingDir: String?) async -> RestartResult {
+        // Validate working directory if provided
+        if let dir = workingDir {
+            if !FileManager.default.fileExists(atPath: dir) {
+                print("[ProcessController] Working directory missing: \(dir)")
+                return .failed(.workingDirMissing(dir))
+            }
         }
 
-        // Inherit environment variables (critical for dev tools)
-        process.environment = ProcessInfo.processInfo.environment
-
-        // Detach stdout/stderr so they don't block
-        process.standardOutput = FileHandle.nullDevice
-        process.standardError = FileHandle.nullDevice
-
-        do {
-            try process.run()
-            print("[ProcessController] Restarted: \(captured.command) (PID: \(process.processIdentifier))")
-            return true
-        } catch {
-            print("[ProcessController] Restart failed: \(error)")
-            return false
+        // Build the shell command — cd to dir first if available
+        let shellCommand: String
+        if let dir = workingDir {
+            shellCommand = "cd \(escapeForShell(dir)) && \(command)"
+        } else {
+            shellCommand = command
         }
+
+        // Wrap in login shell for full env (nvm, rbenv, pyenv, etc.)
+        let terminalCommand = "/bin/zsh -l -c '\(escapeForSingleQuoteShell(shellCommand))'"
+
+        // Build AppleScript to launch in Terminal.app
+        let script = """
+        tell application "Terminal"
+            activate
+            do script "\(escapeForAppleScript(terminalCommand))"
+        end tell
+        """
+
+        var errorDict: NSDictionary?
+        guard let appleScript = NSAppleScript(source: script) else {
+            return .failed(.terminalLaunchFailed("Could not create AppleScript"))
+        }
+
+        appleScript.executeAndReturnError(&errorDict)
+
+        if let error = errorDict {
+            let msg = error[NSAppleScript.errorMessage] as? String ?? "Unknown AppleScript error"
+            print("[ProcessController] AppleScript error: \(msg)")
+            return .failed(.terminalLaunchFailed(msg))
+        }
+
+        print("[ProcessController] Launched in Terminal: \(command)")
+        return .success
+    }
+
+    // MARK: - Port Release (RESTART-03)
+
+    /// Wait for a port to be released after killing a process.
+    /// Polls lsof every 500ms until port is free or timeout reached.
+    /// Uses -P -n flags (CRITICAL — without these, lsof is 5-30s slow due to DNS lookup)
+    static func waitForPortRelease(port: Int, timeout: TimeInterval = 5.0) async -> Bool {
+        let start = Date()
+
+        while Date().timeIntervalSince(start) < timeout {
+            let process = Process()
+            let pipe = Pipe()
+            process.executableURL = URL(fileURLWithPath: "/usr/sbin/lsof")
+            process.arguments = ["-i", ":\(port)", "-P", "-n", "-t"]
+            process.standardOutput = pipe
+            process.standardError = FileHandle.nullDevice
+            process.terminationHandler = { _ in }
+
+            do {
+                try process.run()
+                process.waitUntilExit()
+                let data = pipe.fileHandleForReading.readDataToEndOfFile()
+                let output = String(data: data, encoding: .utf8)?
+                    .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+
+                if output.isEmpty {
+                    print("[ProcessController] Port \(port) released")
+                    return true
+                }
+            } catch {
+                // lsof failed — assume port is free
+                return true
+            }
+
+            try? await Task.sleep(for: .milliseconds(500))
+        }
+
+        print("[ProcessController] Port \(port) still bound after \(timeout)s timeout")
+        return false
+    }
+
+    // MARK: - AppleScript Helpers
+
+    /// Escape string for embedding in AppleScript double-quoted string literal
+    private static func escapeForAppleScript(_ string: String) -> String {
+        string
+            .replacingOccurrences(of: "\\", with: "\\\\")
+            .replacingOccurrences(of: "\"", with: "\\\"")
+    }
+
+    /// Escape string for use inside single-quoted shell argument
+    /// Single quotes in shell: close quote, add escaped quote, reopen: '...'\''..'  
+    private static func escapeForSingleQuoteShell(_ string: String) -> String {
+        string.replacingOccurrences(of: "'", with: "'\\''")
+    }
+
+    /// Escape path for shell (wrap in double quotes, escape special chars)
+    private static func escapeForShell(_ path: String) -> String {
+        let escaped = path
+            .replacingOccurrences(of: "\\", with: "\\\\")
+            .replacingOccurrences(of: "\"", with: "\\\"")
+            .replacingOccurrences(of: "$", with: "\\$")
+            .replacingOccurrences(of: "`", with: "\\`")
+        return "\"\(escaped)\""
     }
 
     // MARK: - Browser
