@@ -15,6 +15,17 @@ struct StoppedServiceCard: View {
 
     @State private var isHovering = false
 
+    /// v1.2 RESTART-05: Current restart state for this service
+    private var restartState: ServiceListViewModel.RestartState? {
+        viewModel.restartingPorts[captured.port]
+    }
+
+    /// Whether restart is in progress
+    private var isRestarting: Bool {
+        if case .launching = restartState { return true }
+        return false
+    }
+
     var body: some View {
         HStack(alignment: .center, spacing: DS.Spacing.sm) {
             // Gray dot (stopped)
@@ -53,14 +64,17 @@ struct StoppedServiceCard: View {
                     ) {
                         viewModel.startDockerContainer(port: captured.port)
                     }
-                } else if captured.workingDir != nil {
+                } else {
+                    // v1.2 RESTART-01: Restart in Terminal (replaces old "Open in Terminal")
                     actionButton(
-                        label: "Open in Terminal",
-                        icon: "terminal",
+                        label: isRestarting ? "Launching..." : "Restart in Terminal",
+                        icon: "arrow.counterclockwise",
                         color: DS.Brand.coral
                     ) {
-                        openInTerminal()
+                        viewModel.restartService(port: captured.port)
                     }
+                    .disabled(isRestarting)
+                    .opacity(isRestarting ? 0.6 : 1.0)
                 }
 
                 // Dismiss
@@ -120,21 +134,29 @@ struct StoppedServiceCard: View {
         return name.prefix(1).uppercased() + name.dropFirst()
     }
 
-    private func openInTerminal() {
-        guard let dir = captured.workingDir,
-              !dir.hasPrefix("/Applications/") else { return } // Skip useless paths
+    // MARK: - Error Banner (v1.2 RESTART-06)
 
-        let escaped = dir.replacingOccurrences(of: "\"", with: "\\\"")
-        let script = """
-        tell application "Terminal"
-            activate
-            do script "cd \\"\(escaped)\\""
-        end tell
-        """
-
-        if let appleScript = NSAppleScript(source: script) {
-            var error: NSDictionary?
-            appleScript.executeAndReturnError(&error)
+    @ViewBuilder
+    private var restartErrorBanner: some View {
+        if case .failed(let message) = restartState {
+            HStack(spacing: DS.Spacing.xs) {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .foregroundColor(.orange)
+                    .font(.system(size: 11))
+                Text(message)
+                    .font(.system(size: DS.Font.xs))
+                    .foregroundColor(AdaptiveColor.textSecondary.resolve(for: colorScheme))
+                    .lineLimit(1)
+                Spacer()
+                Button("Dismiss") {
+                    viewModel.dismissRestartError(port: captured.port)
+                }
+                .font(.system(size: DS.Font.xs))
+                .buttonStyle(.plain)
+                .foregroundColor(DS.Brand.coral)
+            }
+            .padding(.horizontal, DS.Spacing.lg)
+            .padding(.vertical, DS.Spacing.xs)
         }
     }
 }

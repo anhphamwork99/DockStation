@@ -21,19 +21,60 @@ struct RunningServiceCard: View {
     @State private var showStopAlert = false
 
     var body: some View {
-        if isEditing {
-            editingCard
-        } else {
-            normalCard
+        VStack(spacing: 0) {
+            if isEditing {
+                editingCard
+            } else {
+                normalCard
+            }
+
+            // v1.2 RESTART-06: Inline error banner
+            if case .failed(let message) = restartState {
+                HStack(spacing: DS.Spacing.xs) {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .foregroundColor(.orange)
+                        .font(.system(size: 11))
+                    Text("Restart failed: \(message)")
+                        .font(.system(size: DS.Font.xs))
+                        .foregroundColor(AdaptiveColor.textSecondary.resolve(for: colorScheme))
+                        .lineLimit(2)
+                    Spacer()
+                    Button("Dismiss") {
+                        viewModel.dismissRestartError(port: service.port)
+                    }
+                    .font(.system(size: DS.Font.xs))
+                    .buttonStyle(.plain)
+                    .foregroundColor(DS.Brand.coral)
+                }
+                .padding(.horizontal, DS.Spacing.lg)
+                .padding(.vertical, DS.Spacing.xs)
+                .transition(.opacity.combined(with: .move(edge: .top)))
+            }
         }
+    }
+
+    /// v1.2 RESTART-05: Current restart state for this service
+    private var restartState: ServiceListViewModel.RestartState? {
+        viewModel.restartingPorts[service.port]
+    }
+
+    /// Whether this service is currently being restarted
+    private var isRestarting: Bool {
+        if case .stopping = restartState { return true }
+        if case .launching = restartState { return true }
+        return false
     }
 
     // MARK: - Normal Card
 
     private var normalCard: some View {
         HStack(alignment: .center, spacing: DS.Spacing.sm) {
-            // Status dot (MCP: running if pid > 0)
+            // Status dot (MCP: running if pid > 0, pulsing if restarting)
             StatusDot(isRunning: !service.isMCPService || service.pid > 0)
+                .opacity(isRestarting ? 0.5 : 1.0)
+                .animation(isRestarting
+                    ? .easeInOut(duration: 0.8).repeatForever(autoreverses: true)
+                    : .default, value: isRestarting)
 
             // Bookmark star (v1.2 BOOK-01) — hide for disabled MCP
             if !service.isDisabledMCP {
@@ -287,11 +328,20 @@ struct RunningServiceCard: View {
 
                 Divider()
 
+                // v1.2 RESTART-01: Restart in Terminal (non-Docker only)
+                Button(action: {
+                    Task { await viewModel.restartServiceInTerminal(service) }
+                }) {
+                    Label("Restart in Terminal", systemImage: "arrow.counterclockwise")
+                }
+                .disabled(isRestarting)
+
                 Button(role: .destructive, action: {
                     showStopAlert = true
                 }) {
                     Label("Stop Process", systemImage: "stop.fill")
                 }
+                .disabled(isRestarting)
             }
         } label: {
             Image(systemName: "ellipsis")
