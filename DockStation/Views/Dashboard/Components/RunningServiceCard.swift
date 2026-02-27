@@ -76,23 +76,27 @@ struct RunningServiceCard: View {
                     ? .easeInOut(duration: 0.8).repeatForever(autoreverses: true)
                     : .default, value: isRestarting)
 
-            // Bookmark star (v1.2 BOOK-01) — hide for disabled MCP
-            if !service.isDisabledMCP {
-                bookmarkStar
-            }
-
             // Left content: Name + Path
             VStack(alignment: .leading, spacing: 6) {
                 // Name (click to rename — not for MCP)
-                Text(service.friendlyName)
-                    .font(.system(size: DS.Font.base, weight: .medium))
-                    .foregroundColor(AdaptiveColor.textPrimary.resolve(for: colorScheme))
-                    .lineLimit(1)
-                    .onTapGesture {
-                        if !service.isMCPService {
-                            withAnimation(DS.Motion.easeOut) { isEditing = true }
-                        }
+                HStack(spacing: 4) {
+                    // Bookmark indicator (non-interactive, v1.2)
+                    if service.isBookmarked {
+                        Image(systemName: "star.fill")
+                            .font(.system(size: 9))
+                            .foregroundColor(.yellow)
                     }
+
+                    Text(service.friendlyName)
+                        .font(.system(size: DS.Font.base, weight: .medium))
+                        .foregroundColor(AdaptiveColor.textPrimary.resolve(for: colorScheme))
+                        .lineLimit(1)
+                        .onTapGesture {
+                            if !service.isMCPService {
+                                withAnimation(DS.Motion.easeOut) { isEditing = true }
+                            }
+                        }
+                }
 
                 Text(service.projectPath ?? service.command)
                     .font(.system(size: DS.Font.xs))

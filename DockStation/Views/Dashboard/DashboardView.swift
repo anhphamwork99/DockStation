@@ -20,6 +20,7 @@ struct DashboardView: View {
             DashboardTabBar(
                 activeTab: $activeTab,
                 runningCount: viewModel.services.count,
+                bookmarkCount: bookmarkedServices.count,
                 stoppedCount: viewModel.killedServices.count
             )
 
@@ -27,6 +28,8 @@ struct DashboardView: View {
             switch activeTab {
             case .running:
                 runningTab
+            case .bookmarks:
+                bookmarksTab
             case .stopped:
                 stoppedTab
             }
@@ -107,6 +110,30 @@ struct DashboardView: View {
         }
     }
 
+    // MARK: - Bookmarks Tab (v1.2)
+
+    /// All bookmarked services across categories
+    private var bookmarkedServices: [ServiceInfo] {
+        viewModel.services.filter { $0.isBookmarked }
+    }
+
+    private var bookmarksTab: some View {
+        Group {
+            if bookmarkedServices.isEmpty {
+                emptyBookmarksState
+            } else {
+                ScrollView {
+                    LazyVStack(spacing: DS.Card.gap) {
+                        ForEach(bookmarkedServices) { service in
+                            RunningServiceCard(service: service, viewModel: viewModel)
+                        }
+                    }
+                    .padding(.horizontal, DS.Spacing.lg)
+                    .padding(.bottom, DS.Spacing.xl)
+                }
+            }
+        }
+    }
     // MARK: - Category Section (UI-02)
 
     private func categorySection(category: ServiceCategory, services: [ServiceInfo]) -> some View {
@@ -188,7 +215,6 @@ struct DashboardView: View {
 
     private var emptyStoppedState: some View {
         VStack(spacing: DS.Spacing.lg) {
-            // Gray dot (no animation)
             StatusDot(isRunning: false)
                 .scaleEffect(1.5)
 
@@ -197,6 +223,25 @@ struct DashboardView: View {
                 .foregroundColor(AdaptiveColor.textSecondary.resolve(for: colorScheme))
 
             Text("Stopped services appear here for quick restart")
+                .font(.system(size: DS.Font.base))
+                .foregroundColor(AdaptiveColor.textTertiary.resolve(for: colorScheme))
+                .multilineTextAlignment(.center)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .padding(DS.Spacing.xl)
+    }
+
+    private var emptyBookmarksState: some View {
+        VStack(spacing: DS.Spacing.lg) {
+            Image(systemName: "star")
+                .font(.system(size: 24, weight: .light))
+                .foregroundColor(AdaptiveColor.textTertiary.resolve(for: colorScheme))
+
+            Text("No bookmarked services")
+                .font(.system(size: DS.Font.lg, weight: .medium))
+                .foregroundColor(AdaptiveColor.textSecondary.resolve(for: colorScheme))
+
+            Text("Star a service from the ⋯ menu to pin it here")
                 .font(.system(size: DS.Font.base))
                 .foregroundColor(AdaptiveColor.textTertiary.resolve(for: colorScheme))
                 .multilineTextAlignment(.center)

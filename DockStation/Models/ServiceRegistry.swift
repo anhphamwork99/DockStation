@@ -102,10 +102,10 @@ actor ServiceRegistry {
             entry.updatedAt = Date()
             registry.services[key] = entry
         } else {
-            // Create minimal entry for bookmark-only (no custom name)
+            // Create bookmark-only entry with NO name (preserve auto-detection)
             registry.services[key] = RegistryEntry(
                 name: "",
-                source: "system",
+                source: "bookmark",  // Mark as bookmark-only, not user/agent name
                 updatedAt: Date(),
                 isBookmarked: true
             )

@@ -63,10 +63,15 @@ struct SettingsView: View {
                         Text("3 seconds").tag(3.0)
                         Text("5 seconds").tag(5.0)
                         Text("10 seconds").tag(10.0)
+                        Divider()
+                        Text("30 seconds").tag(30.0)
+                        Text("1 minute").tag(60.0)
+                        Text("2 minutes").tag(120.0)
+                        Text("5 minutes").tag(300.0)
+                        Text("10 minutes").tag(600.0)
                     }
-                    .pickerStyle(.segmented)
 
-                    Text("Lower intervals use more CPU. 3 seconds is recommended.")
+                    Text("Lower intervals use more CPU. 3 seconds is recommended for active development.")
                         .font(.system(size: DS.Font.xs))
                         .foregroundColor(.secondary)
                 }
@@ -130,7 +135,7 @@ struct SettingsView: View {
             }
         }
         .formStyle(.grouped)
-        .frame(width: 420, height: 480)
+        .frame(width: 420, height: 520)
     }
 
     // MARK: - Helpers

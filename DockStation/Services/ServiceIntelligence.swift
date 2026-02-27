@@ -8,6 +8,17 @@ actor ServiceIntelligence {
 
     private let registry = ServiceRegistry.shared
 
+    // MARK: - Caches (performance optimization)
+
+    /// Cached Docker CLI path (resolved once)
+    private var cachedDockerCLI: URL?
+    private var hasResolvedDockerCLI = false
+
+    /// Cached Docker container data (refreshed every 30s)
+    private var dockerNameCache: [Int: String] = [:]  // port → container name
+    private var dockerImageCache: [Int: String] = [:]  // port → image
+    private var dockerCacheTime: Date = .distantPast
+
     // MARK: - System Process Filter (SI-02)
 
     /// Process names that should be completely excluded
@@ -46,6 +57,9 @@ actor ServiceIntelligence {
         // Step 2: Categorize (SI-01)
         result = categorize(result)
 
+        // Step 2.5: Refresh Docker cache if stale (batch all Docker queries)
+        await refreshDockerCacheIfNeeded(services: result)
+
         // Step 3: Resolve friendly names (SI-03, SI-04, SI-05)
         result = await resolveNames(result)
 
@@ -56,6 +70,68 @@ actor ServiceIntelligence {
         result = await loadBookmarkState(result)
 
         return result
+    }
+
+    /// Pre-fetch all Docker container names and images in 2 batch calls
+    /// instead of 2 calls per Docker service per scan
+    private func refreshDockerCacheIfNeeded(services: [ServiceInfo]) async {
+        let dockerServices = services.filter { $0.category == .docker }
+        guard !dockerServices.isEmpty else { return }
+
+        // Refresh every 30s
+        guard Date().timeIntervalSince(dockerCacheTime) > 30 else { return }
+
+        guard let cli = getDockerCLI() else { return }
+
+        // Batch: docker ps --format "{{.Ports}}\t{{.Names}}\t{{.Image}}"
+        let process = Process()
+        let pipe = Pipe()
+        process.executableURL = cli
+        process.arguments = ["ps", "--format", "{{.Ports}}\t{{.Names}}\t{{.Image}}"]
+        process.standardOutput = pipe
+        process.standardError = FileHandle.nullDevice
+
+        do {
+            try process.run()
+            process.waitUntilExit()
+            let data = pipe.fileHandleForReading.readDataToEndOfFile()
+            guard let output = String(data: data, encoding: .utf8) else { return }
+
+            var newNameCache: [Int: String] = [:]
+            var newImageCache: [Int: String] = [:]
+
+            for line in output.components(separatedBy: "\n") where !line.isEmpty {
+                let parts = line.components(separatedBy: "\t")
+                guard parts.count >= 3 else { continue }
+                let portsStr = parts[0]
+                let name = parts[1]
+                let image = parts[2]
+
+                // Parse port mappings: "0.0.0.0:3000->3000/tcp, ..." → extract host port
+                for mapping in portsStr.components(separatedBy: ", ") {
+                    if let arrowRange = mapping.range(of: "->"),
+                       let colonRange = mapping.range(of: ":") {
+                        let portStr = String(mapping[colonRange.upperBound..<arrowRange.lowerBound])
+                        if let port = Int(portStr) {
+                            newNameCache[port] = cleanDockerName(name)
+                            newImageCache[port] = image
+                        }
+                    }
+                }
+            }
+
+            dockerNameCache = newNameCache
+            dockerImageCache = newImageCache
+            dockerCacheTime = Date()
+        } catch {}
+    }
+
+    /// Get Docker CLI (cached after first resolution)
+    private func getDockerCLI() -> URL? {
+        if hasResolvedDockerCLI { return cachedDockerCLI }
+        cachedDockerCLI = resolveDockerCLI()
+        hasResolvedDockerCLI = true
+        return cachedDockerCLI
     }
 
     // MARK: - SI-02: System Process Filter
@@ -182,8 +258,9 @@ actor ServiceIntelligence {
                 continue
             }
 
-            // Priority 1-2: Registry lookup
-            if let entry = await registry.getName(port: service.port) {
+            // Priority 1-2: Registry lookup (skip bookmark-only entries with empty name)
+            if let entry = await registry.getName(port: service.port),
+               !entry.name.isEmpty {
                 service.displayName = entry.name
                 service.isCustomName = (entry.source == "user")
                 result.append(service)
@@ -214,35 +291,9 @@ actor ServiceIntelligence {
 
     // MARK: - SI-04: Docker Container Name
 
-    /// Resolve Docker container name for a port via `docker ps`
-    /// Uses dynamic CLI resolution (AGENTS.md lesson 3.1)
+    /// Resolve Docker container name for a port via cache (batch-loaded)
     private func resolveDockerName(_ service: ServiceInfo) -> String? {
-        guard let dockerCLI = resolveDockerCLI() else { return nil }
-
-        let process = Process()
-        let pipe = Pipe()
-
-        process.executableURL = dockerCLI
-        // docker ps --filter "publish=PORT" --format "{{.Names}}"
-        process.arguments = ["ps", "--filter", "publish=\(service.port)", "--format", "{{.Names}}"]
-        process.standardOutput = pipe
-        process.standardError = FileHandle.nullDevice
-
-        do {
-            try process.run()
-            process.waitUntilExit()
-
-            let data = pipe.fileHandleForReading.readDataToEndOfFile()
-            let name = String(data: data, encoding: .utf8)?
-                .trimmingCharacters(in: .whitespacesAndNewlines)
-
-            guard let name = name, !name.isEmpty else { return nil }
-
-            // Clean up Docker Compose names: "project-service-1" → "Service"
-            return cleanDockerName(name)
-        } catch {
-            return nil
-        }
+        return dockerNameCache[service.port]
     }
 
     /// Clean Docker container names for display
@@ -378,28 +429,9 @@ actor ServiceIntelligence {
         }
     }
 
-    /// Resolve Docker container image for display
-    /// "mailpit/mailpit:latest", "mysql:8.0", etc.
+    /// Resolve Docker container image for display (from cache)
     private func resolveDockerImage(_ service: ServiceInfo) -> String? {
-        guard let dockerCLI = resolveDockerCLI() else { return nil }
-
-        let process = Process()
-        let pipe = Pipe()
-        process.executableURL = dockerCLI
-        process.arguments = ["ps", "--filter", "publish=\(service.port)", "--format", "{{.Image}}"]
-        process.standardOutput = pipe
-        process.standardError = FileHandle.nullDevice
-
-        do {
-            try process.run()
-            process.waitUntilExit()
-            let data = pipe.fileHandleForReading.readDataToEndOfFile()
-            let image = String(data: data, encoding: .utf8)?
-                .trimmingCharacters(in: .whitespacesAndNewlines)
-            return (image?.isEmpty == true) ? nil : image
-        } catch {
-            return nil
-        }
+        return dockerImageCache[service.port]
     }
 
     /// Extract meaningful path from command

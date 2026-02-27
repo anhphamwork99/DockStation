@@ -19,6 +19,8 @@ struct MenuBarView: View {
     @Environment(\.colorScheme) var colorScheme
     @Environment(\.openWindow) var openWindow
 
+    @Environment(\.dismiss) var dismiss
+
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             // MARK: - Header
@@ -143,7 +145,9 @@ struct MenuBarView: View {
 
             // Dashboard link
             Button(action: {
+                dismiss()  // Close MenuBar popover
                 openWindow(id: "dashboard")
+                NSApp.activate(ignoringOtherApps: true)  // Bring dashboard to front
             }) {
                 Text("Dashboard ↗")
                     .font(.system(size: DS.Font.sm))

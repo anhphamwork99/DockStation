@@ -11,6 +11,7 @@ import SwiftUI
 @main
 struct DockStationApp: App {
     @State private var viewModel = ServiceListViewModel()
+    @Environment(\.openWindow) private var openWindow
 
     init() {
         // Request notification permission on launch
@@ -36,16 +37,32 @@ struct DockStationApp: App {
         }
     }
 
+    /// Track whether dashboard was opened on launch
+    @State private var hasOpenedDashboard = false
+
     var body: some Scene {
         // MARK: - MenuBar Popover (Primary Surface)
         MenuBarExtra("Dock Station", systemImage: "antenna.radiowaves.left.and.right") {
             MenuBarView(viewModel: viewModel)
+                .onAppear {
+                    // Auto-open Dashboard on first launch
+                    if !hasOpenedDashboard {
+                        hasOpenedDashboard = true
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                            openWindow(id: "dashboard")
+                        }
+                    }
+                }
         }
         .menuBarExtraStyle(.window)
 
         // MARK: - Dashboard Window (Secondary Surface)
         Window("Dock Station Dashboard", id: "dashboard") {
             DashboardView(viewModel: viewModel)
+                .onAppear {
+                    // Bring app to front when dashboard opens
+                    NSApp.activate(ignoringOtherApps: true)
+                }
         }
         .defaultSize(width: 640, height: 480)
 
