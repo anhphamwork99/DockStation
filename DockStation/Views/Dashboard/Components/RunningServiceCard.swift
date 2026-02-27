@@ -2,16 +2,18 @@ import SwiftUI
 
 /// v1.1 Running service card (Component Spec §3)
 ///
-/// Clean 2-line card with clear info/action separation:
-/// Line 1:  [●] Name                    :port [⋯]
-/// Line 2:      ~/path/to/project     CPU 5% · 120MB · 4h 26m
+/// 3-zone layout with vertical alignment:
+/// [●] Name              :port    [⋯]
+///     ~/path/to/project  metrics
 ///
+/// Port + metrics form a right-aligned VStack column
+/// ⋯ menu is vertically centered on the card
 /// Click card body → open in browser
 /// Click name → rename
 /// ⋯ → secondary actions
 struct RunningServiceCard: View {
     let service: ServiceInfo
-    @ObservedObject var viewModel: ServiceListViewModel
+    var viewModel: ServiceListViewModel
     @Environment(\.colorScheme) var colorScheme
 
     @State private var isHovering = false
@@ -29,62 +31,55 @@ struct RunningServiceCard: View {
     // MARK: - Normal Card
 
     private var normalCard: some View {
-        HStack(spacing: DS.Spacing.sm) {
+        HStack(alignment: .center, spacing: DS.Spacing.sm) {
             // Status dot
             StatusDot(isRunning: true)
-                .padding(.top, 2)
 
-            // Content area
+            // Left content: Name + Path
             VStack(alignment: .leading, spacing: 6) {
-                // LINE 1: Name ←→ :port [⋯]
-                HStack(spacing: 0) {
-                    // Name (click to rename)
-                    Text(service.friendlyName)
-                        .font(.system(size: DS.Font.base, weight: .medium))
-                        .foregroundColor(AdaptiveColor.textPrimary.resolve(for: colorScheme))
-                        .lineLimit(1)
-                        .onTapGesture {
-                            withAnimation(DS.Motion.easeOut) { isEditing = true }
-                        }
+                // Name (click to rename)
+                Text(service.friendlyName)
+                    .font(.system(size: DS.Font.base, weight: .medium))
+                    .foregroundColor(AdaptiveColor.textPrimary.resolve(for: colorScheme))
+                    .lineLimit(1)
+                    .onTapGesture {
+                        withAnimation(DS.Motion.easeOut) { isEditing = true }
+                    }
 
-                    Spacer(minLength: DS.Spacing.lg)
+                Text(service.projectPath ?? service.command)
+                    .font(.system(size: DS.Font.xs))
+                    .foregroundColor(AdaptiveColor.textTertiary.resolve(for: colorScheme))
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+            }
 
-                    // Port badge (coral, prominent)
-                    Text(service.portDisplay)
-                        .font(.system(size: DS.Font.sm, weight: .medium).monospacedDigit())
-                        .foregroundColor(DS.Brand.coral)
-                        .padding(.trailing, DS.Spacing.sm)
+            Spacer(minLength: DS.Spacing.lg)
 
-                    // ⋯ menu
-                    moreMenu
-                        .opacity(isHovering ? 1 : 0.4)
-                        .animation(DS.Motion.easeOut, value: isHovering)
-                }
+            // Right column: Port + Metrics (right-aligned vertically)
+            VStack(alignment: .trailing, spacing: 6) {
+                // Port badge (coral, prominent)
+                Text(service.portDisplay)
+                    .font(.system(size: DS.Font.sm, weight: .medium).monospacedDigit())
+                    .foregroundColor(DS.Brand.coral)
 
-                // LINE 2: Path ←→ metrics
-                HStack(spacing: DS.Spacing.sm) {
-                    Text(service.projectPath ?? service.command)
-                        .font(.system(size: DS.Font.xs))
-                        .foregroundColor(AdaptiveColor.textTertiary.resolve(for: colorScheme))
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-
-                    Spacer(minLength: DS.Spacing.sm)
-
-                    // Metrics cluster (gray, separated by ·)
-                    HStack(spacing: 6) {
-                        if let cpu = service.cpuUsage {
-                            metricsText("CPU \(Int(cpu))%")
-                        }
-                        if let mem = service.memoryMB {
-                            metricsText("\(Int(mem))MB")
-                        }
-                        if let uptime = service.uptimeDisplay {
-                            metricsText(uptime)
-                        }
+                // Metrics cluster
+                HStack(spacing: 6) {
+                    if let cpu = service.cpuUsage {
+                        metricsText("CPU \(Int(cpu))%")
+                    }
+                    if let mem = service.memoryMB {
+                        metricsText("\(Int(mem))MB")
+                    }
+                    if let uptime = service.uptimeDisplay {
+                        metricsText(uptime)
                     }
                 }
             }
+
+            // ⋯ menu (vertically centered on card)
+            moreMenu
+                .opacity(isHovering ? 1 : 0.4)
+                .animation(DS.Motion.easeOut, value: isHovering)
         }
         .padding(.vertical, DS.Spacing.md)
         .padding(.horizontal, DS.Spacing.lg)

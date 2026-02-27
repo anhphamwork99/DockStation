@@ -9,7 +9,7 @@ import SwiftUI
 /// - LSUIElement = YES → no dock icon (menu bar app only)
 @main
 struct DockStationApp: App {
-    @StateObject private var viewModel = ServiceListViewModel()
+    @State private var viewModel = ServiceListViewModel()
 
     init() {
         // Request notification permission on launch

@@ -1,6 +1,6 @@
 import Foundation
 import SwiftUI
-import Combine
+import Observation
 
 /// Main ViewModel — drives both MenuBar popover and Dashboard views
 ///
@@ -11,34 +11,34 @@ import Combine
 /// - Process control delegation (kill, restart)
 /// - Port range filtering (Settings-driven)
 @MainActor
-class ServiceListViewModel: ObservableObject {
+@Observable class ServiceListViewModel {
     // MARK: - Published State
 
-    @Published var services: [ServiceInfo] = []
-    @Published var isScanning = false
-    @Published var lastScanTime: Date?
+    var services: [ServiceInfo] = []
+    var isScanning = false
+    var lastScanTime: Date?
 
     /// Service pending stop confirmation
-    @Published var confirmingStop: ServiceInfo? = nil
+    var confirmingStop: ServiceInfo? = nil
 
     /// Recently killed services available for restart
-    @Published var killedServices: [Int: ProcessController.CapturedCommand] = [:]
+    var killedServices: [Int: ProcessController.CapturedCommand] = [:]
     // Key = port number (PID changes after restart)
 
     // MARK: - Settings (persisted via @AppStorage)
 
-    @AppStorage("portFilterEnabled") var portFilterEnabled = false
-    @AppStorage("portMin") var portMin = 3000
-    @AppStorage("portMax") var portMax = 9999
-    @AppStorage("scanInterval") var scanInterval: Double = 3.0
-    @AppStorage("notificationsEnabled") var notificationsEnabled = true
+    @ObservationIgnored @AppStorage("portFilterEnabled") var portFilterEnabled = false
+    @ObservationIgnored @AppStorage("portMin") var portMin = 3000
+    @ObservationIgnored @AppStorage("portMax") var portMax = 9999
+    @ObservationIgnored @AppStorage("scanInterval") var scanInterval: Double = 3.0
+    @ObservationIgnored @AppStorage("notificationsEnabled") var notificationsEnabled = true
 
     // MARK: - Private
 
     private let scanner = PortScanner()
     private let monitor = ProcessMonitor()
     private let intelligence = ServiceIntelligence()
-    private var scanTask: Task<Void, Never>?
+    nonisolated(unsafe) private var scanTask: Task<Void, Never>?
     private var previousServices: [ServiceInfo] = []
     private var hasCompletedInitialScan = false
 

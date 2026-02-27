@@ -2,72 +2,31 @@ import SwiftUI
 
 /// v1.1 Stopped service card (Component Spec §5)
 ///
-/// Docker:     [●] Name  :port  [▶ Start Container] [✕ Dismiss]
-/// Non-Docker: [●] Name  :port  [⬛ Open in Terminal] [✕ Dismiss]
+/// 3-zone layout with vertical centering:
+/// [○] Name                        :port  [▶ Start Container] [✕ Dismiss]
+///     command/container info
+///
+/// Port + actions are vertically centered on the card
+/// Mirrors RunningServiceCard's alignment approach
 struct StoppedServiceCard: View {
     let captured: ProcessController.CapturedCommand
-    @ObservedObject var viewModel: ServiceListViewModel
+    var viewModel: ServiceListViewModel
     @Environment(\.colorScheme) var colorScheme
 
     @State private var isHovering = false
 
     var body: some View {
-        HStack(spacing: DS.Spacing.sm) {
+        HStack(alignment: .center, spacing: DS.Spacing.sm) {
             // Gray dot (stopped)
             StatusDot(isRunning: false)
-                .padding(.top, 2)
 
+            // Left content: Name + Command/Container info
             VStack(alignment: .leading, spacing: 6) {
-                // Line 1: Name ←→ port · actions
-                HStack(spacing: 0) {
-                    Text(friendlyName)
-                        .font(.system(size: DS.Font.base))
-                        .foregroundColor(AdaptiveColor.textSecondary.resolve(for: colorScheme))
-                        .lineLimit(1)
+                Text(friendlyName)
+                    .font(.system(size: DS.Font.base))
+                    .foregroundColor(AdaptiveColor.textSecondary.resolve(for: colorScheme))
+                    .lineLimit(1)
 
-                    Spacer(minLength: DS.Spacing.lg)
-
-                    Text(":\(captured.port)")
-                        .font(.system(size: DS.Font.sm).monospacedDigit())
-                        .foregroundColor(AdaptiveColor.textTertiary.resolve(for: colorScheme))
-                        .padding(.trailing, DS.Spacing.sm)
-
-                    // Primary action: Docker vs non-Docker
-                    if captured.isDocker {
-                        // Docker: reliable start via `docker start`
-                        actionButton(
-                            label: "Start Container",
-                            icon: "play.fill",
-                            color: DS.Brand.coral
-                        ) {
-                            viewModel.startDockerContainer(port: captured.port)
-                        }
-                        .padding(.trailing, DS.Spacing.xs)
-                    } else if captured.workingDir != nil {
-                        // Non-Docker: open Terminal at working dir
-                        actionButton(
-                            label: "Open in Terminal",
-                            icon: "terminal",
-                            color: DS.Brand.coral
-                        ) {
-                            openInTerminal()
-                        }
-                        .padding(.trailing, DS.Spacing.xs)
-                    }
-
-                    // Dismiss
-                    actionButton(
-                        label: "Dismiss",
-                        icon: "xmark",
-                        color: AdaptiveColor.textTertiary.resolve(for: colorScheme)
-                    ) {
-                        withAnimation(DS.Motion.smooth) {
-                            viewModel.dismissKilled(port: captured.port)
-                        }
-                    }
-                }
-
-                // Line 2: Command or container info
                 Text(captured.isDocker
                     ? "Container: \(captured.containerName ?? "unknown")"
                     : captured.command)
@@ -75,6 +34,45 @@ struct StoppedServiceCard: View {
                     .foregroundColor(AdaptiveColor.textTertiary.resolve(for: colorScheme))
                     .lineLimit(1)
                     .truncationMode(.middle)
+            }
+
+            Spacer(minLength: DS.Spacing.lg)
+
+            // Port (right-aligned)
+            Text(":\(captured.port)")
+                .font(.system(size: DS.Font.sm).monospacedDigit())
+                .foregroundColor(AdaptiveColor.textTertiary.resolve(for: colorScheme))
+
+            // Actions (vertically centered on card)
+            HStack(spacing: DS.Spacing.xs) {
+                if captured.isDocker {
+                    actionButton(
+                        label: "Start Container",
+                        icon: "play.fill",
+                        color: DS.Brand.coral
+                    ) {
+                        viewModel.startDockerContainer(port: captured.port)
+                    }
+                } else if captured.workingDir != nil {
+                    actionButton(
+                        label: "Open in Terminal",
+                        icon: "terminal",
+                        color: DS.Brand.coral
+                    ) {
+                        openInTerminal()
+                    }
+                }
+
+                // Dismiss
+                actionButton(
+                    label: "Dismiss",
+                    icon: "xmark",
+                    color: AdaptiveColor.textTertiary.resolve(for: colorScheme)
+                ) {
+                    withAnimation(DS.Motion.smooth) {
+                        viewModel.dismissKilled(port: captured.port)
+                    }
+                }
             }
         }
         .padding(.vertical, DS.Spacing.md)

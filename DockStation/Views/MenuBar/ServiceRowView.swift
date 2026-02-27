@@ -9,7 +9,7 @@ import SwiftUI
 struct ServiceRowView: View {
     let service: ServiceInfo
     let isConfirmingStop: Bool
-    @ObservedObject var viewModel: ServiceListViewModel
+    var viewModel: ServiceListViewModel
     @Environment(\.colorScheme) var colorScheme
 
     @State private var isHovering = false
@@ -216,7 +216,7 @@ struct ServiceRowView: View {
 /// Shows a recently killed service with Restart option
 struct KilledServiceRow: View {
     let captured: ProcessController.CapturedCommand
-    @ObservedObject var viewModel: ServiceListViewModel
+    var viewModel: ServiceListViewModel
     @Environment(\.colorScheme) var colorScheme
 
     var body: some View {

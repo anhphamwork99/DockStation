@@ -15,7 +15,7 @@ import SwiftUI
 /// │  ⚙ Settings    Dashboard ↗  │ ← Footer
 /// └─────────────────────────────┘
 struct MenuBarView: View {
-    @ObservedObject var viewModel: ServiceListViewModel
+    var viewModel: ServiceListViewModel
     @Environment(\.colorScheme) var colorScheme
     @Environment(\.openWindow) var openWindow
 

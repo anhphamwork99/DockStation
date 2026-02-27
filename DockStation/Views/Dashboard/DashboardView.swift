@@ -5,7 +5,7 @@ import SwiftUI
 /// 2-tab layout (Running/Stopped) with category-grouped services.
 /// Uses ServiceIntelligence data for categorization and friendly names.
 struct DashboardView: View {
-    @ObservedObject var viewModel: ServiceListViewModel
+    var viewModel: ServiceListViewModel
     @Environment(\.colorScheme) var colorScheme
 
     @State private var activeTab: DashboardTab = .running
